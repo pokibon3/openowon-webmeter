@@ -237,7 +237,7 @@ function spread(now, k, period, last) {
 /* At 15 ms the meter goes quiet for ~150 ms when it redraws its screen: it queues the first 4 readings, drops
  * what follows, then sends the queue and the newest 2-3 in one burst. arr: the burst's arrival times, prev: the
  * reading before it. Returns when they were taken (checked against 50 Hz hum recorded on a real meter). */
-const STEP15 = .0163, QUIET = .05;
+const STEP15 = .0163, QUIET = STEP15 * 1.35;   // shorter stops (~40 ms, only some digits redrawn) burst too
 function retime(prev, arr) {
   const n = arr.length, q = Math.min(4, Math.max(0, n - 2)), o = arr.slice();
   for (let i = n - 2; i >= q; i--) o[i] = Math.min(o[i], o[i + 1] - STEP15);
@@ -278,7 +278,7 @@ function fromCsv(text, name) {
 /* ---- end of the pure part -------------------------------------------------- */
 
 if (typeof document !== 'undefined') (() => {
-const VERSION = '0.9.7';
+const VERSION = '0.9.9';
 const $ = id => document.getElementById(id), el = (t, x, c) => { const e = document.createElement(t); if (x !== undefined) e.textContent = x; if (c) e.className = c; return e; };
 const now = () => performance.now() / 1000, sleep = ms => new Promise(r => setTimeout(r, ms));
 let link = null, demo = false, running = false, busy = false, saved = null, state = {}, okToErase = false;
@@ -587,12 +587,15 @@ addEventListener('beforeunload', e => { if (running && !demo || recs.some(r => !
 const C = { ink: '#eef2f6', ink2: '#98a4b1', grid: '#212932', axis: '#46515e', surf: '#11151b', crit: '#ec5a5b' };
 function fit(c) { const k = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight, x = c.getContext('2d'); if (c.width !== Math.round(w * k) || c.height !== Math.round(h * k)) { c.width = Math.round(w * k); c.height = Math.round(h * k); } x.setTransform(k, 0, 0, k, 0, 0); x.clearRect(0, 0, w, h); return [x, w, h]; }
 const cv = $('plot'), L = 82, R = 10, T = 10, B = 24; let W = 0, X0 = 0, X1 = 1, yOf = v => v;
-function win() { if (view) return view; const s = cur.s, e = s.n ? s.t[s.n - 1] : 0; return span ? [Math.max(0, e - span), Math.max(e, span)] : [0, Math.max(e, 1)]; }
+/* While measuring, the graph runs on the clock, a little behind, so the meter's pauses don't make it stop and jump. */
+const smooth = () => running && !view && !bin && cur.s.n > 0 && span > 0 && span <= 60 && period < .3;
+const head = () => smooth() ? Math.max(0, now() - t0 - .2 - period) : Infinity;
+function win() { if (view) return view; const s = cur.s, e = smooth() ? head() : s.n ? s.t[s.n - 1] : 0; return span ? [Math.max(0, e - span), Math.max(e, span)] : [0, Math.max(e, 1)]; }
 const xOf = t => L + (t - X0) / (X1 - X0) * (W - L - R), tOf = x => X0 + (x - L) / (W - L - R) * (X1 - X0);
 function fmtT(t, step) { if (X1 < 120) return t.toFixed(step < .01 ? 3 : step < .1 ? 2 : step < 1 ? 1 : 0) + ' s'; const s = Math.round(t), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, p = x => String(x).padStart(2, '0'); return (h > 23 ? Math.floor(h / 24) + '日 ' + p(h % 24) + ':' + p(m) : h ? h + ':' + p(m) : m) + ':' + p(s % 60); }
 function draw() {
   let x, H; [x, W, H] = fit(cv); [X0, X1] = win();
-  const s = cur.s, z = cur.zero, u = F().unit, col = F().c, log = yMode === 'log', i0 = Math.max(0, s.lower(X0) - 1), i1 = Math.min(s.n, s.lower(X1) + 1);
+  const s = cur.s, z = cur.zero, u = F().unit, col = F().c, log = yMode === 'log', i0 = Math.max(0, s.lower(X0) - 1), play = head(), i1 = Math.min(s.n, play < Infinity ? s.lower(play) : s.lower(X1) + 1);
   let lo = Infinity, hi = -Infinity;
   for (let i = i0; i < i1; i++) { let v = s.v[i] - z; if (Number.isNaN(v)) continue; if (log) { v = Math.abs(v); if (!v) continue; } if (v < lo) lo = v; if (v > hi) hi = v; if (s.step && !log) { lo = Math.min(lo, s.lo[i] - z); hi = Math.max(hi, s.hi[i] - z); } else if (s.step) hi = Math.max(hi, Math.abs(s.hi[i] - z)); }
   if (lo > hi) { lo = log ? .001 : 0; hi = 1; }
@@ -618,6 +621,10 @@ function draw() {
     if (pen && s.t[i] - pt > gap) { flush(); pen = false; } pt = s.t[i];
     if (!pen) { path.moveTo(q, y); pen = true; c = q; a = b = e = y; } else if (q === c) { if (y < a) a = y; if (y > b) b = y; e = y; } else { flush(); path.lineTo(q, y); c = q; a = b = e = y; }
   }
+  let tip2 = null;                                           // the line's end, on its way to the next reading
+  if (play < Infinity && pen && i1 > i0 && i1 < s.n && !Number.isNaN(s.v[i1]) && s.t[i1] - s.t[i1 - 1] <= gap) {
+    const k = (play - s.t[i1 - 1]) / (s.t[i1] - s.t[i1 - 1]); flush(); tip2 = [xOf(play), yOf(s.v[i1 - 1] - z) * (1 - k) + yOf(s.v[i1] - z) * k]; path.lineTo(...tip2);
+  }
   if (s.step) {                                              // the min-max of each interval, behind the mean
     x.fillStyle = col; x.globalAlpha = .28;
     for (let i = i0; i < i1; i++) if (!Number.isNaN(s.v[i])) { const e = xOf(s.t[i]), b = xOf(Math.max(s.t[i] - s.step, 0)), y = yOf(s.hi[i] - z), y2 = yOf(s.lo[i] - z); x.fillRect(Math.min(b, e - 1), Math.min(y, y2), Math.max(1, e - b), Math.max(1, Math.abs(y2 - y))); }
@@ -632,8 +639,8 @@ function draw() {
   x.setLineDash([7, 5]); x.lineWidth = 1.5; x.textAlign = 'right';
   for (const [v, n, base] of [[limHi, '上限', 'bottom'], [limLo, '下限', 'top']]) if (v !== null) { const y = yOf(v); x.strokeStyle = C.crit; x.beginPath(); x.moveTo(L, y); x.lineTo(W - R, y); x.stroke(); x.fillStyle = C.ink; x.textBaseline = base; x.fillText(n + ' ' + si(v, u), W - R - 6, y + (base === 'top' ? 4 : -3)); }
   x.setLineDash([]); x.fillStyle = C.crit; for (let i = i0; i < i1; i++) if (s.f[i] & F_OVER) x.fillRect(xOf(s.t[i]) - 1, T - 6, 2.5, 6);
-  const dot = i => { if (Number.isNaN(s.v[i])) return; x.beginPath(); x.arc(xOf(s.t[i]), yOf(s.v[i] - z), 5, 0, 7); x.fillStyle = col; x.fill(); x.strokeStyle = C.surf; x.lineWidth = 2; x.stroke(); };
-  if (hover !== null && hover < s.n) { const q = Math.round(xOf(s.t[hover])) + .5; x.strokeStyle = C.axis; x.lineWidth = 1; x.beginPath(); x.moveTo(q, T); x.lineTo(q, H - B); x.stroke(); dot(hover); } else if (running && !view && s.n) dot(s.n - 1);
+  const dot = (i, at) => { if (!at && !(i >= 0 && !Number.isNaN(s.v[i]))) return; x.beginPath(); x.arc(...(at || [xOf(s.t[i]), yOf(s.v[i] - z)]), 5, 0, 7); x.fillStyle = col; x.fill(); x.strokeStyle = C.surf; x.lineWidth = 2; x.stroke(); };
+  if (hover !== null && hover < s.n) { const q = Math.round(xOf(s.t[hover])) + .5; x.strokeStyle = C.axis; x.lineWidth = 1; x.beginPath(); x.moveTo(q, T); x.lineTo(q, H - B); x.stroke(); dot(hover); } else if (running && !view && s.n) dot(play < Infinity ? i1 - 1 : s.n - 1, tip2);
   x.restore(); mini();
   if (!s.n) { x.fillStyle = C.ink2; x.font = '14px system-ui,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(link ? '「測定開始」(スペースキー)でグラフを描きます' : '「メーターに接続」、または「デモ」で始めます', L + (W - L) / 2, H / 2 - 14); }
 }
@@ -679,7 +686,7 @@ function numbers() {
 }
 let lastDraw = 0, lastNum = 0;
 function frame(ms) {
-  if (dirty && ms - lastDraw > 30) { lastDraw = ms; dirty = false; draw(); tip(); if (ms - lastNum > 110) { lastNum = ms; numbers(); } else dirty = true; }
+  const sm = smooth(); if (sm || dirty && ms - lastDraw > 30) { lastDraw = ms; dirty = false; draw(); tip(); if (ms - lastNum > 110) { lastNum = ms; numbers(); } else dirty = true; }
   requestAnimationFrame(frame);
 }
 /* Moving about. While measuring, a view that reaches the newest reading keeps following it. */

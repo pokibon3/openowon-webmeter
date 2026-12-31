@@ -60,6 +60,8 @@ assert.throws(() => fromCsv('a,b\n1,2', 'x.csv'));
 // a burst after the meter redrew its screen (arrivals from a real meter): 4 from the start of the gap, 3 from its end
 const bt = retime(.5214, [.665, .6678, .6705, .6732, .6761, .6767, .6848]);
 [.5377, .554, .5703, .5866, .6522, .6685, .6848].forEach((x, i) => near(bt[i], x, 1e-9));
+// a short stop: three readings in three periods, none dropped
+retime(1, [1.0403, 1.0404, 1.0489]).forEach((x, i) => near(x, 1.0489 - (2 - i) * .0163, 1e-4));
 [1, 2, 3, 5, 12].forEach(n => { const o = retime(1, Array.from({ length: n }, (_, i) => 1.06 + i * .0027)); assert(o.every((x, i) => x > (i ? o[i - 1] : 1))); near(o[n - 1], 1.06 + (n - 1) * .0027); });
 
 console.log('ok');
