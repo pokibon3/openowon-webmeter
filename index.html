@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WebMeter - OpenOWON</title>
+<meta name="theme-color" content="#07090c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<style>
+:root {
+  color-scheme:dark; --acc:#d28e05;
+  --page:#07090c; --surface:#11151b; --raise:#1a2028; --line:#262e38; --axis:#46515e; --ink:#eef2f6; --ink2:#98a4b1;
+  --good:#0aac23; --warn:#fbb315; --crit:#ec5a5b; --num:"DIN Alternate","Avenir Next",system-ui,"Hiragino Sans",sans-serif;
+}
+* { box-sizing:border-box }
+html, body { height:100% }
+body { margin:0; color:var(--ink); font-variant-numeric:tabular-nums; font:13px/1.45 system-ui,-apple-system,"Hiragino Sans",sans-serif; overflow:hidden;
+  background:radial-gradient(1100px 480px at 42% -120px, color-mix(in srgb,var(--acc) 17%,transparent), transparent 70%), var(--page);
+  display:grid; grid-template:auto auto minmax(0,1fr) auto / 92px minmax(0,1fr) 268px; gap:12px; padding:12px 14px;
+  grid-template-areas:"top top top" "rail hero side" "rail plot side" "rail bar bar" }
+button, select, input { font:inherit; color:var(--ink); background:var(--raise); border:1px solid var(--line); border-radius:8px; padding:6px 11px }
+button, select { cursor:pointer } button:hover:not(:disabled) { border-color:var(--axis) }
+button:disabled, select:disabled { opacity:.38; cursor:default }
+:focus-visible { outline:2px solid var(--acc); outline-offset:2px }
+[aria-pressed=true] { background:color-mix(in srgb,var(--acc) 26%,var(--raise)); border-color:var(--acc) }
+.card { background:linear-gradient(180deg,#151a21,var(--surface)); border:1px solid var(--line); border-radius:14px }
+.dim { color:var(--ink2) }
+header { grid-area:top; display:flex; align-items:center; gap:14px }
+#power { color:var(--crit); padding:6px 9px; line-height:0 } #power svg { display:block; height:19px }
+h1 { font-size:16px; letter-spacing:.14em; margin:0; font-weight:700 } h1 i { color:var(--acc); font-style:normal }
+#led { width:9px; height:9px; border-radius:50%; background:var(--axis) }
+#led.on { background:var(--good); box-shadow:0 0 10px var(--good) }
+#status { flex:1 } #connect { font-weight:600 }
+#rail { grid-area:rail; display:flex; flex-direction:column; gap:6px; padding:8px; overflow:auto }
+#rail button { flex:1; min-height:42px; padding:2px; border-color:transparent; background:transparent; line-height:1.2 }
+#rail button b { display:block; font-size:17px } #rail button span { font-size:10.5px; color:var(--ink2) }
+#rail button[aria-pressed=true] { background:color-mix(in srgb,var(--c) 24%,transparent); border-color:var(--c); box-shadow:0 0 18px color-mix(in srgb,var(--c) 35%,transparent) }
+#hero { grid-area:hero; padding:14px 22px 12px; min-width:0 }
+#heroTop { display:flex; flex-wrap:wrap; gap:6px 8px; align-items:center; min-height:26px }
+.tag { font-size:11px; font-weight:600; letter-spacing:.05em; border:1px solid var(--line); border-radius:99px; padding:2px 10px; color:var(--ink2) }
+.tag.hot { color:var(--ink); border-color:var(--acc); background:color-mix(in srgb,var(--acc) 22%,transparent) }
+.tag.bad { color:#fff; border-color:var(--crit); background:color-mix(in srgb,var(--crit) 45%,transparent) }
+.tag.ok { color:#fff; border-color:var(--good); background:color-mix(in srgb,var(--good) 32%,transparent) }
+#big { display:flex; align-items:baseline; gap:16px; white-space:nowrap; overflow:hidden }
+#now { font:700 clamp(58px,9vw,128px)/1 var(--num); font-variant-numeric:tabular-nums; letter-spacing:0; text-shadow:0 0 34px color-mix(in srgb,var(--acc) 75%,transparent) }
+#now.word { letter-spacing:0; font-size:clamp(38px,5vw,70px); line-height:1.85 }
+#unit { font-family:var(--num); font-size:clamp(26px,3.3vw,46px); font-weight:700; color:var(--ink2) }
+#sub { font:17px var(--num); color:var(--ink2); margin-left:auto; text-align:right; white-space:pre-line }
+#gauge { display:block; width:100%; height:34px }
+#ranges { display:flex; flex-wrap:wrap; gap:5px; margin-top:8px; align-items:center; min-height:33px } #ranges button { padding:4px 11px }
+#plotcard { grid-area:plot; position:relative; min-height:0; display:flex; flex-direction:column; padding:10px 12px 8px }
+.row { display:flex; flex-wrap:wrap; align-items:center; gap:5px } .row .sp { width:12px }
+.row button { padding:3px 10px; font-size:12px }
+#wrap { position:relative; flex:1; min-height:0; margin-top:8px }
+#plot { position:absolute; inset:0; width:100%; height:100%; cursor:crosshair; touch-action:none }
+#plot.hand { cursor:grab } #plot.hand:active { cursor:grabbing }
+#mini { width:100%; height:38px; margin-top:6px; cursor:pointer; touch-action:none; flex:none }
+#tip { position:absolute; display:none; pointer-events:none; background:rgba(12,16,21,.94); border:1px solid var(--axis); border-radius:8px; padding:5px 11px; white-space:nowrap; font-family:var(--num) }
+#tip b { display:block; font-size:18px } #tip span { color:var(--ink2); font-size:12.5px }
+#side { grid-area:side; display:flex; flex-direction:column; gap:12px; min-height:0; overflow:auto }
+#side section { padding:12px 15px } h2 { font-size:11px; letter-spacing:.1em; color:var(--ink2); margin:0 0 7px; font-weight:600 }
+#stats { display:grid; grid-template-columns:auto 1fr; gap:3px 10px; margin:0 } #stats dt { color:var(--ink2) } #stats dd { margin:0; text-align:right; font-family:var(--num); font-size:16px; line-height:1.25 }
+#hist { width:100%; height:92px; display:block }
+#lim { display:grid; grid-template-columns:auto 1fr; gap:6px 10px; align-items:center } #lim input[type=text] { width:100%; font-family:var(--num); padding:4px 8px }
+#lim label.full { grid-column:1/3 }
+#jacks { display:flex; justify-content:space-between; margin-bottom:6px } .jack { text-align:center; font-size:11px; color:var(--ink2) }
+.jack i { display:block; width:26px; height:26px; margin:0 auto 3px; border-radius:50%; border:5px solid var(--line); background:#000 }
+.jack.red { color:var(--ink) } .jack.red i { border-color:#e5484d; box-shadow:0 0 12px #e5484d } .jack.blk { color:var(--ink) } .jack.blk i { border-color:#8c98a5 }
+#bar { grid-area:bar; display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px 14px }
+#run { min-width:138px; font-weight:700; background:var(--acc); border-color:var(--acc); color:#0b0b0b } #run.on { background:#c93638; border-color:#c93638; color:#fff }
+#msg { position:fixed; left:50%; top:14px; transform:translateX(-50%); max-width:min(720px,90vw); z-index:9; padding:11px 18px; border-left:4px solid var(--warn); display:none; cursor:pointer; box-shadow:0 12px 40px #000 }
+#msg.show { display:block } #msg.err { border-left-color:var(--crit) }
+@media (max-width:980px) { body { overflow:auto; height:auto; grid-template:auto auto auto 380px auto auto / minmax(0,1fr); grid-template-areas:"top" "rail" "hero" "plot" "bar" "side" } #rail { flex-direction:row } #rail button { min-width:56px } header { flex-wrap:wrap } }
+</style>
+</head>
+<body>
+<header>
+  <h1>WEB<i>METER</i></h1><span id="ver" class="dim" title="アプリのバージョン" style="font-family:var(--num);font-size:14px"></span><span id="led"></span><span id="status" class="dim" role="status">未接続</span><span id="rate" class="dim" style="font-family:var(--num);font-size:14px"></span>
+  <button id="install" hidden title="Macのアプリとしてインストール">インストール</button><button id="demo">デモ</button><button id="full" title="全画面 (F)">全画面</button><button id="connect">メーターに接続</button><button id="power" hidden title="メーターの電源を切る" aria-label="メーターの電源を切る"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 1.5v6M4.6 3.6a5.6 5.6 0 1 0 6.8 0"/></svg></button>
+</header>
+<nav id="rail" class="card" aria-label="ファンクション"></nav>
+<div id="hero" class="card">
+  <div id="heroTop"></div>
+  <div id="big"><span id="now">-----</span><span id="unit"></span><span id="sub"></span></div>
+  <canvas id="gauge" aria-hidden="true"></canvas>
+  <div id="ranges" role="group" aria-label="レンジ"></div>
+</div>
+<div id="plotcard" class="card">
+  <div class="row">
+    <span id="spans" role="group" aria-label="表示幅"><button data-v="2">2秒</button> <button data-v="10">10秒</button> <button data-v="60">1分</button> <button data-v="300">5分</button> <button data-v="3600">1時間</button> <button data-v="86400">1日</button> <button data-v="0">全体</button></span><span class="sp"></span>
+    <span id="scales" role="group" aria-label="縦軸"><button data-v="auto">自動</button> <button data-v="zero">0を含む</button> <button data-v="log" title="負の値は絶対値で描きます">対数</button></span><span class="sp"></span>
+    <button id="ma" title="1秒間の移動平均を白い線で重ねます">移動平均</button><button id="live" title="L">最新に戻る</button>
+    <span style="margin-left:auto" role="group" aria-label="グラフの移動と拡大"><button id="hand" title="ドラッグの動作を、範囲選択からグラフの移動に切り替えます (M)">✋ 移動</button> <button id="left" title="左へ ( [ )">◀</button> <button id="right" title="右へ ( ] )">▶</button> <button id="out" title="縮小 ( - )">－</button> <button id="in" title="拡大 ( + )。範囲を選んでいれば、その範囲に合わせます">＋</button> <button id="yin" title="縦に拡大">↕＋</button> <button id="yout" title="縦に縮小">↕－</button></span>
+  </div>
+  <div id="wrap"><canvas id="plot" tabindex="0" aria-label="測定値の時間変化のグラフ"></canvas><div id="tip"></div></div>
+  <canvas id="mini" title="全体。枠をドラッグで移動、枠の端で拡大縮小" aria-label="記録全体と表示位置"></canvas>
+</div>
+<aside id="side">
+  <section class="card"><h2>リードの接続</h2><div id="jacks"></div><div id="wire" class="dim"></div></section>
+  <section class="card"><h2 id="statsT">統計</h2><dl id="stats"></dl></section>
+  <section class="card"><h2>分布</h2><canvas id="hist" aria-label="測定値のヒストグラム"></canvas></section>
+  <section class="card"><h2>合否判定</h2><div id="lim">
+    <label for="hi">上限</label><input id="hi" type="text" placeholder="例: 3.4 / 500u / 10k"><label for="lo">下限</label><input id="lo" type="text" placeholder="なし">
+    <label class="full"><input id="beep" type="checkbox"> 外れたら音で知らせる</label></div></section>
+</aside>
+<div id="bar" class="card">
+  <button id="run" disabled title="スペース">● 測定開始</button>
+  <label class="dim">周期 <select id="speed"><option value="fast">15 ms(高速)</option><option value="2">61 ms</option><option value="1">123 ms</option><option value="0">246 ms(低ノイズ)</option><option value="fix" hidden>固定(機能による)</option></select></label>
+  <label class="dim" title="長時間の記録では、間隔ごとの平均・最小・最大だけを残します">記録 <select id="step"><option value="0">すべての値</option><option value="1">1秒ごと</option><option value="10">10秒ごと</option><option value="60">1分ごと</option><option value="600">10分ごと</option></select></label>
+  <button id="hold" title="H">ホールド</button><button id="zero" title="Z: 直近1秒の平均を0とします">ゼロ調整</button>
+  <span style="flex:1"></span>
+  <label class="dim">履歴 <select id="sess"><option value="">なし</option></select></label>
+  <button id="auto" title="測定中、選んだフォルダのCSVに約10秒ごとに書き足します">自動保存 オフ</button><button id="open" title="保存したCSVを開く(画面へのドロップでも可)">開く</button><button id="csv">CSV</button><button id="png">PNG</button>
+</div>
+<input id="file" type="file" accept=".csv,text/csv" multiple hidden>
+<div id="msg" class="card" role="alert" title="クリックで閉じる"></div>
+
+<script>
+'use strict';
+/* ---- pure part (tested by test.js) ---------------------------------------- */
+const RS = '\x1e', F_OVER = 1, F_HUNT = 2, GAP_S = 0.5;
+const RATE_IDX = { S: 0, M: 1, F: 2, V: 3, U: 4 };          // SYST:STAT? rate -> SYST:SETT speed
+/* id: what the user picks. st: SYST:STAT? fn. r: full scales in SI. fast: has the 15 ms mode. sp: follows SPEED. */
+const FN = {
+  DCV: { st: 'VOLT', conf: 'CONF:VOLT:DC', key: 'V⎓', name: 'DC電圧', en: 'DC V', unit: 'V', c: '#d28e05', r: [.05, .5, 5, 50, 500, 1000], fast: 1, sp: 1 },
+  ACV: { st: 'VOLT AC', conf: 'CONF:VOLT:AC', key: 'V∿', name: 'AC電圧', en: 'AC V', unit: 'V', c: '#d28e05', r: [.5, 5, 50, 500, 750] },
+  DCI: { st: 'CURR', conf: 'CONF:CURR:DC', key: 'A⎓', name: 'DC電流', en: 'DC A', unit: 'A', c: '#338ced', r: [5e-4, 5e-3, .05, .5, 5, 10], fast: 1, sp: 1 },
+  ACI: { st: 'CURR AC', conf: 'CONF:CURR:AC', key: 'A∿', name: 'AC電流', en: 'AC A', unit: 'A', c: '#338ced', r: [5e-4, 5e-3, .05, .5, 5, 10] },
+  POW: { st: 'CURR', conf: 'CONF:CURR:DC', key: 'W', name: '電力', en: 'POWER', unit: 'W', c: '#eb6263', r: [5e-4, 5e-3, .05, .5, 5, 10], ru: 'A', sp: 1 },
+  RES: { st: 'RES', conf: 'CONF:RES', key: 'Ω', name: '抵抗', en: 'OHM', unit: 'Ω', c: '#00a888', r: [500, 5e3, 5e4, 5e5, 5e6, 5e7], fast: 1, sp: 1 },
+  CONT: { st: 'CONT', conf: 'CONF:CONT', key: '•)))', name: '導通', en: 'CONT', unit: 'Ω', c: '#9887ef', fs: 999 },
+  DIOD: { st: 'DIOD', conf: 'CONF:DIOD', key: '▶|', name: 'ダイオード', en: 'DIODE', unit: 'V', c: '#9887ef', fs: 3 },
+  CAP: { st: 'CAP', conf: 'CONF:CAP', key: '⊣⊢', name: '容量', en: 'CAP', unit: 'F', c: '#e24d8b', r: [5e-8, 5e-7, 5e-6, 5e-5, 5e-4, 5e-3, .05] },
+  FREQ: { st: 'FREQ', conf: 'CONF:FREQ', key: 'Hz', name: '周波数', en: 'FREQ', unit: 'Hz', c: '#0aac23' },
+  PER: { st: 'FREQ', conf: 'CONF:FREQ', key: 's', name: '周期', en: 'PERIOD', unit: 's', c: '#0aac23' },   // 1/f, worked out here
+  TEMP: { st: 'TEMP', conf: 'CONF:TEMP', key: '°C', name: '温度', en: 'TEMP', unit: '°C', c: '#e76624', sp: 1, sensors: ['KITS90', 'PT100', 'PT1000'] },
+};
+class LineSplitter {
+  constructor() { this.buf = ''; }
+  push(text) { const p = (this.buf + text).split('\n'); this.buf = p.pop(); return p.map(l => l.replace(/\r$/, '')).filter(Boolean); }
+}
+function parseState(t) { return Object.fromEntries((t || '').split(';').map(p => p.split('='))); }
+function parseLine(l) {
+  if (l[0] !== RS) return { type: 'reply', text: l };
+  const f = l.slice(1).split(',');
+  if (f[0] === 'R' && f.length >= 6) {
+    const v = Number(f[5]), seq = Number(f[1]), sec = f.length > 6 ? Number(f[6]) : NaN;
+    return Number.isFinite(v) && Number.isFinite(seq) ? { type: 'R', seq, fn: f[2], range: +f[3], flags: parseInt(f[4], 16), value: v, sec } : { type: 'other' };
+  }
+  return f[0] === 'S' ? { type: 'S', state: parseState(l.slice(3)) } : { type: 'other' };
+}
+/* What a record means for the picked function: the value plotted, and for power its volts. NaN: nothing to show. */
+function valueOf(id, m) {
+  if (m.flags & (F_OVER | F_HUNT)) return NaN;
+  if (id === 'POW') return m.value * m.sec;
+  if (id === 'PER') return m.value > 0 ? 1 / m.value : NaN;
+  return m.value;
+}
+class Series {                                              // time (s), value, second value (power: volts), range, flags
+  constructor(step = 0) { this.n = 0; this.cap = 4096; this.t = new Float64Array(4096); this.v = new Float64Array(4096);
+                  this.w = new Float64Array(4096); this.r = new Uint8Array(4096); this.f = new Uint8Array(4096); this.step = step;
+                  if (step) { this.lo = new Float64Array(4096); this.hi = new Float64Array(4096); } }
+  push(t, v, r, f, w = NaN, lo = v, hi = v) {
+    if (this.n === this.cap) { this.cap *= 2; for (const k of ['t', 'v', 'w', 'r', 'f', ...(this.step ? ['lo', 'hi'] : [])]) { const a = new this[k].constructor(this.cap); a.set(this[k]); this[k] = a; } }
+    const i = this.n++; this.t[i] = t; this.v[i] = v; this.w[i] = w; this.r[i] = r; this.f[i] = f; if (this.step) { this.lo[i] = lo; this.hi[i] = hi; }
+  }
+  lower(t) { let a = 0, b = this.n; while (a < b) { const m = (a + b) >> 1; if (this.t[m] < t) a = m + 1; else b = m; } return a; }
+}
+/* Long logs: one point per interval (its end time) with the mean, min and max of what came in it. */
+class Binner {
+  constructor(s) { this.s = s; this.k = null; }
+  add(t, v, r, f) {
+    const k = Math.floor(t / this.s.step); if (this.k !== null && k !== this.k) this.flush();
+    if (this.k === null) { this.k = k; this.n = this.sum = this.f = 0; this.lo = Infinity; this.hi = -Infinity; }
+    this.t = t; this.r = r; this.f |= f & (F_OVER | 16); if (Number.isNaN(v)) return;
+    this.n++; this.sum += v; if (v < this.lo) this.lo = v; if (v > this.hi) this.hi = v;
+  }
+  flush(partial) {
+    if (this.k === null) return; const e = (this.k + 1) * this.s.step, ok = this.n > 0; this.k = null;
+    this.s.push(partial ? Math.min(e, this.t) : e, ok ? this.sum / this.n : NaN, this.r, this.f, NaN, ok ? this.lo : NaN, ok ? this.hi : NaN);
+  }
+}
+/* Statistics over [t0,t1]. The average, RMS and integral are weighted by time, because the
+ * readings are not evenly spaced; gaps and overloads are left out. */
+function stats(s, t0, t1, zero = 0) {
+  let n = 0, min = Infinity, max = -Infinity, m = 0, m2 = 0, q = 0, q2 = 0, T = 0, over = 0, prev = -1;
+  for (let i = s.lower(t0); i < s.n && s.t[i] <= t1; i++) {
+    if (s.f[i] & F_OVER) over++;
+    const v = s.v[i] - zero;
+    if (Number.isNaN(v)) { prev = -1; continue; }
+    n++; const d = v - m; m += d / n; m2 += d * (v - m); const a = s.step ? s.lo[i] - zero : v, b = s.step ? s.hi[i] - zero : v; if (a < min) min = a; if (b > max) max = b;
+    if (s.step) { const dt = Math.min(s.step, s.t[i] - (i ? s.t[i - 1] : 0)); q += v * dt; q2 += v * v * dt; T += dt; }
+    else if (prev >= 0) { const dt = s.t[i] - s.t[prev], u = s.v[prev] - zero; if (dt <= 2.5) { q += (v + u) / 2 * dt; q2 += (v * v + u * u) / 2 * dt; T += dt; } }
+    prev = i;
+  }
+  return n ? { n, min, max, avg: T > 0 ? q / T : m, rms: Math.sqrt(T > 0 ? q2 / T : m2 / n + m * m), sd: n > 1 ? Math.sqrt(m2 / (n - 1)) : 0, integral: q, time: T, over } : { n: 0, over };
+}
+const PFX = [[1e9, 'G'], [1e6, 'M'], [1e3, 'k'], [1, ''], [1e-3, 'm'], [1e-6, 'µ'], [1e-9, 'n'], [1e-12, 'p']];
+function prefix(x, unit) { return unit === '°C' ? [1, ''] : PFX.find(p => Math.abs(x) >= p[0] * .99999999) || (x ? PFX[7] : [1, '']); }
+const noNeg0 = t => t.replace(/^-(0(\.0+)?)$/, '$1');
+function si(v, unit, digits = 5) {
+  if (!Number.isFinite(v)) return '--';
+  if (unit === '°C') return noNeg0(v.toFixed(2)) + ' °C';
+  const p = prefix(v, unit), x = v / p[0];
+  return noNeg0(x.toFixed(Math.max(0, digits - 1 - Math.max(0, Math.floor(Math.log10(Math.abs(x) || 1)))))) + ' ' + p[1] + unit;
+}
+/* The big digits: prefix and decimals come from the range, so they don't jump about. */
+function byRange(v, fs, unit) {
+  if (!fs) { const [n, u] = si(v, unit, 6).split(' '); return [n, u]; }
+  const p = prefix(fs, unit), f = fs / p[0];
+  return [noNeg0((v / p[0]).toFixed(f > 499 ? 2 : f > 49 ? 3 : 4)), p[1] + unit];
+}
+function fsText(fs, unit) { const p = prefix(fs, unit); return +(fs / p[0]).toPrecision(4) + ' ' + p[1] + unit; }
+function parseSI(t) {
+  const m = /^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)\s*([GMkmuµμnp]?)[a-zA-ZΩ°]*\s*$/i.exec(t);
+  if (!m) return null;
+  const k = { G: 1e9, M: 1e6, k: 1e3, K: 1e3, m: 1e-3, u: 1e-6, 'µ': 1e-6, 'μ': 1e-6, n: 1e-9, p: 1e-12 }[m[2]] || 1;
+  return Number(m[1]) * k;
+}
+function ticks(a, b, n) {
+  const raw = (b - a) / n, m = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 5, 10].find(k => k * m >= raw * .999999) * m, o = [];
+  for (let k = Math.ceil(a / step - 1e-9); k * step <= b + step * 1e-9; k++) o.push(k * step + 0);
+  return { step, at: o };
+}
+function histogram(s, t0, t1, zero, min, max, bins) {
+  const h = new Array(bins).fill(0), w = (max - min) || 1;
+  for (let i = s.lower(t0); i < s.n && s.t[i] <= t1; i++) { const v = s.v[i] - zero; if (!Number.isNaN(v)) h[Math.max(0, Math.min(bins - 1, Math.floor((v - min) / w * bins)))]++; }
+  return h;
+}
+/* Arrival times for k records from one chunk: spread back by the usual period, never before the last one. */
+function spread(now, k, period, last) {
+  const o = [];
+  for (let i = 0; i < k; i++) { let t = now - (k - 1 - i) * period; if (t <= last) t = last + 1e-4; o.push(t); last = t; }
+  return o;
+}
+const csvUnit = id => ({ 'Ω': 'ohm', '°C': 'degC' })[FN[id].unit] || FN[id].unit;
+const csvRange = (id, i) => { const F = FN[id]; return F.r ? fsText(F.r[i], F.ru || F.unit).replace('µ', 'u').replace('Ω', 'ohm').replace(' ', '') : F.sensors ? F.sensors[i] : ''; };
+function csvHead(id, s) { const u = csvUnit(id); return `time_iso,elapsed_s,value_${u}${s.step ? `,min_${u},max_${u}` : id === 'POW' ? ',current_A,voltage_V' : ''},range,status\r\n`; }
+function csvRows(id, s, zero, wall, from, to) {
+  const o = [], e = x => Number.isFinite(x) ? x.toExponential(6) : '';
+  for (let i = from; i < to; i++) {
+    const v = s.v[i], st = s.f[i] & F_OVER ? 'over' : s.f[i] & F_HUNT ? 'ranging' : Number.isNaN(v) ? 'none' : 'ok';
+    o.push(`${new Date(wall + s.t[i] * 1000).toISOString()},${s.t[i].toFixed(4)},${e(v - zero)}` +
+           `${s.step ? `,${e(s.lo[i] - zero)},${e(s.hi[i] - zero)}` : id === 'POW' ? `,${e(v / s.w[i])},${e(s.w[i])}` : ''},${csvRange(id, s.r[i])},${st}\r\n`);
+  }
+  return o.join('');
+}
+const toCsv = (id, s, zero, wall) => csvHead(id, s) + csvRows(id, s, zero, wall, 0, s.n);
+/* One of our CSV files back. The function is in the file's name; if that was changed, the unit decides. */
+function fromCsv(text, name) {
+  const L = text.replace(/^\ufeff/, '').split(/\r?\n/), h = L[0].split(','), u = (/^value_(\w+)$/.exec(h[2]) || [])[1];
+  if (h[0] !== 'time_iso' || h[1] !== 'elapsed_s' || !u) throw new Error('WebMeterのCSVではありません');
+  const ids = Object.keys(FN).filter(k => csvUnit(k) === u), m = /(?:^|-)([A-Z]{3,4})-\d{8}-/.exec(name || ''), id = m && ids.includes(m[1]) ? m[1] : ids[0];
+  if (!id) throw new Error('単位が分かりません: ' + u);
+  const c = k => h.indexOf(k), cl = c('min_' + u), ch = c('max_' + u), cv = c('voltage_V'), cr = c('range'), cs = c('status'), R = (FN[id].r || FN[id].sensors || []).map((_, i) => csvRange(id, i)), num = x => x === '' || x === undefined ? NaN : Number(x);
+  const rows = L.slice(1).map(l => l.split(',')).filter(f => f.length === h.length && Number.isFinite(num(f[1])));      // a last line cut short is dropped
+  if (!rows.length) throw new Error('データがありません');
+  let step = 0; if (cl > 0) { const d = rows.slice(1, 200).map((f, i) => f[1] - rows[i][1]).sort((a, b) => a - b); step = d[d.length >> 1] || Number(rows[0][1]) || 1; }
+  const s = new Series(step); let last = -1;
+  for (const f of rows) {
+    const t = num(f[1]); if (t < last) continue; last = t;
+    s.push(t, num(f[2]), Math.max(0, R.indexOf(f[cr])), { over: F_OVER, ranging: F_HUNT }[f[cs]] || 0, cv > 0 ? num(f[cv]) : NaN, ...(step ? [num(f[cl]), num(f[ch])] : []));
+  }
+  return { id, s, wall: Date.parse(rows[0][0]) - rows[0][1] * 1000 };
+}
+/* ---- end of the pure part -------------------------------------------------- */
+
+if (typeof document !== 'undefined') (() => {
+const VERSION = '0.9.5';
+const $ = id => document.getElementById(id), el = (t, x, c) => { const e = document.createElement(t); if (x !== undefined) e.textContent = x; if (c) e.className = c; return e; };
+const now = () => performance.now() / 1000, sleep = ms => new Promise(r => setTimeout(r, ms));
+let link = null, demo = false, running = false, busy = false, saved = null, state = {}, okToErase = false;
+let id = 'DCV', range = -1, speed = 'fast';                                 // -1: auto; for TEMP the sensor
+let recs = [], cur = null, t0 = 0, period = .061, lastSeq = null, lost = 0, last = null, held = null;
+let times = [], tail = -1, span = 10, yMode = 'auto', showMa = false, hand = false, yView = null, Y = [0, 1], view = null, sel = null, hover = null, drag = null, dirty = true, limHi = null, limLo = null, audio = null, beepAt = 0;
+let bin = null, dir = null, flushAt = 0;
+function mk(fid) { return { id: fid, s: new Series(+$('step').value), zero: 0, wall: Date.now(), demo, bad: 0, saved: false, file: null }; }
+cur = mk('DCV');
+const F = () => FN[cur.id];
+function say(t, err) { $('msg').textContent = t || ''; $('msg').className = 'card' + (t ? ' show' : '') + (err ? ' err' : ''); }
+$('msg').onclick = () => say('');
+
+/* ---- the link: one query at a time, records in between --------------------- */
+class Link {
+  constructor(port) { this.port = port; this.split = new LineSplitter(); this.wait = null; this.chain = Promise.resolve(); this.enc = new TextEncoder(); }
+  async open() { await this.port.open({ baudRate: 115200, bufferSize: 65536 }); this.writer = this.port.writable.getWriter(); this.done = this.loop(); }
+  async loop() {
+    const dec = new TextDecoder();
+    while (this.port.readable && !this.closing) {
+      this.reader = this.port.readable.getReader();
+      try { for (;;) { const { value, done } = await this.reader.read(); if (done) break; this.take(dec.decode(value, { stream: true })); } }
+      catch (e) { if (e.name === 'NetworkError') break; }      // unplugged; after a framing error: read on
+      finally { this.reader.releaseLock(); }
+    }
+    if (!this.closing) lostPort();
+  }
+  take(text) {
+    const at = now(), r = [];
+    for (const l of this.split.push(text)) {
+      const m = parseLine(l);
+      if (m.type === 'R') r.push(m);
+      else if (m.type === 'S') { state = m.state; if (link === this) follow(); }
+      else if (m.type === 'reply' && this.wait && !/^t=\d+s /.test(m.text)) { const w = this.wait; this.wait = null; w(m.text); }
+    }
+    if (r.length) samples(at, r);
+  }
+  run(f) { const p = this.chain.then(f); this.chain = p.catch(() => {}); return p; }
+  send(...cs) { return this.run(async () => { for (const c of cs) await this.writer.write(this.enc.encode(c + '\n')); }); }
+  ask(c, ms = 1000) {
+    return this.run(async () => {
+      let timer; const got = new Promise(r => { this.wait = r; timer = setTimeout(() => { this.wait = null; r(null); }, ms); });
+      await this.writer.write(this.enc.encode(c + '\n')); const t = await got; clearTimeout(timer); return t;
+    });
+  }
+  async close() {
+    this.closing = true;
+    try { await this.reader.cancel(); } catch (e) {}
+    try { await this.done; } catch (e) {}
+    try { this.writer.releaseLock(); await this.port.close(); } catch (e) {}
+  }
+}
+function samples(at, r) {
+  for (const m of r) { if (running && lastSeq !== null && m.seq > lastSeq + 1) lost += m.seq - lastSeq - 1; lastSeq = m.seq; }
+  const mine = r.filter(m => m.fn === FN[id].st && (id !== 'POW' || Number.isFinite(m.sec)));
+  if (!mine.length) return;
+  const first = !last; last = mine[mine.length - 1]; if (first) ui();
+  if (running) {
+    const s = cur.s, ts = spread(at - t0, mine.length, period, tail);
+    mine.forEach((m, i) => { const v = valueOf(id, m); bin ? bin.add(ts[i], v, m.range, m.flags) : s.push(ts[i], v, m.range, m.flags, m.sec); if (verdict(v - cur.zero, m.flags) > 1) { cur.bad++; alarm(); } });
+    tail = ts[ts.length - 1]; times.push(...ts); if (times.length > 41) times.splice(0, times.length - 41);
+    if (times.length > 3) { const p = (tail - times[0]) / (times.length - 1); if (p > .001 && p < 8) period = p; }
+    if (cur.file && now() - flushAt > Math.max(10, cur.file.size / 2e6)) { flushAt = now(); flush(cur); }
+  }
+  dirty = true;
+}
+/* 0 nothing to judge, 1 pass, 2 low, 3 high */
+function verdict(v, flags) {
+  if (limHi === null && limLo === null) return 0;
+  if (flags & F_OVER) return limHi !== null ? 3 : 0;
+  if (Number.isNaN(v)) return 0;
+  return limHi !== null && v > limHi ? 3 : limLo !== null && v < limLo ? 2 : 1;
+}
+function alarm() {
+  if (!$('beep').checked || now() - beepAt < .4) return; beepAt = now();
+  audio = audio || new AudioContext(); const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+  o.frequency.value = 1760; g.gain.setValueAtTime(.12, t); g.gain.exponentialRampToValueAtTime(.001, t + .16); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .17);
+}
+
+/* ---- driving the meter ------------------------------------------------------- */
+function idFrom(st) {
+  if (st.power === '1') return 'POW';
+  if (st.fn === FN[id].st && id !== 'POW') return id;       // FREQ and PER share a function
+  return Object.keys(FN).find(k => k !== 'POW' && FN[k].st === st.fn);
+}
+/* The front panel (or a range the meter picked) leads too. */
+function follow() {
+  if (busy) return;
+  const k = idFrom(state);
+  if (k && k !== id) { if (running) { guard(stop); say('本体でファンクションが切り替わったため、測定を停止しました。データは履歴に残っています。'); } pick(k); }
+  if (k) range = FN[k].sensors ? +state.range : state.auto === '1' ? -1 : +state.range;
+  ui();
+}
+function pick(k) { id = k; last = held = yView = null; if (cur.s.n || running) { cur = mk(k); view = sel = hover = null; } else { cur.id = k; cur.zero = 0; } setLimits(true); }
+async function connect(port, isDemo) {
+  say(''); const l = new Link(port);
+  try { await l.open(); } catch (e) { return say('ポートを開けません。ほかのアプリ(ライブビュー、シリアルモニターなど)が使っていないか確認してください。(' + e.message + ')', true); }
+  await sleep(150);
+  const idn = await l.ask('*IDN?') || await l.ask('*IDN?');
+  if (!idn || !/OpenOWON/.test(idn)) {
+    await l.close();
+    return say(idn ? 'OpenOWON以外のファームウェアです。OpenOWON 0.2.0以降で動きます。' : 'メーターが応答しません。電源と、通信速度が115200かを確認してください。', true);
+  }
+  demo = isDemo; lastSeq = null; okToErase = false; link = l; if (cur.s.n) cur = mk(id); cur.demo = demo;
+  await l.send('SYST:LINK ON'); state = parseState(await l.ask('SYST:STAT?'));
+  saved = { interval: await l.ask('LOG:INT?'), full: await l.ask('LOG:FULL?'), rate: state.rate };
+  const p = idn.split(','); $('status').textContent = `${demo ? 'デモ(模擬データ) · ' : ''}${p[1]} · ${p[3]}`; $('led').className = 'on';
+  const k = idFrom(state); if (k) { if (k !== id) pick(k); range = FN[k].sensors ? +state.range : state.auto === '1' ? -1 : +state.range; }
+}
+async function sendFn() {
+  const f = FN[id];
+  await link.send(f.conf + (f.sensors ? ' ' + f.sensors[Math.max(0, range)] : ''));
+  if (id === 'POW') await link.send('FUNC2 POW'); else await link.send('FUNC2 NONE');
+  await sendRange();
+}
+async function sendRange() {
+  const f = FN[id]; if (!f.r) return;
+  if (range >= 0) return link.send('RANGE ' + (range + 1));
+  if (f.unit === 'A' || f.ru) await link.send('RANGE 4');   // auto on the mA jack, from its top range
+  await link.send('AUTO ON');
+}
+const isFast = () => speed === 'fast' && !!FN[id].fast;
+$('speed').onchange = () => { speed = $('speed').value; };
+async function start() {
+  if (await link.ask('LOG:STAT?') === '1') { if (!confirm('メーターは今、記録中です。停止して測定を始めますか?')) return; await link.send('LOG:STOP'); }
+  const fast = isFast();
+  if (fast && !okToErase) {
+    const n = Number(await link.ask('LOG:POIN?'));
+    if (n > 0 && !confirm(`メーター本体に前回の記録が${n}件あります。15 msの測定を始めると消えます。続けますか?`)) return;
+    okToErase = true;
+  }
+  await link.ask('SYST:ERR?');
+  if (fast) await link.send('LOG:FULL ROLL', 'LOG:INT 0.015');
+  else if (FN[id].sp) await link.send('SYST:SETT speed,' + (speed === 'fast' ? 2 : speed));
+  const z = cur.zero; cur = mk(id); cur.zero = z; bin = cur.s.step ? new Binner(cur.s) : null; times = []; tail = -1; cur.wall = Date.now(); cur.demo = demo;
+  recs.push(cur); lost = 0; lastSeq = null; view = sel = hover = null; period = fast ? .017 : .061; t0 = flushAt = now(); running = true; sessions();
+  if (dir) await openFile(cur);
+  if (fast) {
+    await link.send('LOG:STAR');
+    const st = parseState(await link.ask('SYST:STAT?')), err = await link.ask('SYST:ERR?');
+    if (st.rec !== '1') { await stop(); return say('15 msの測定を開始できませんでした。メーターの応答: ' + (err || 'なし'), true); }
+  }
+  say('');
+}
+async function stop() {
+  finish(); if (recs.includes(cur) && !cur.s.n) recs.splice(recs.indexOf(cur), 1); sessions();
+  if (!link) return;
+  await link.send('LOG:STOP');
+  if (saved.interval) await link.send('LOG:INT ' + (Number(saved.interval) ? saved.interval : 'MAN'));
+  if (saved.full) await link.send('LOG:FULL ' + saved.full);
+  if (saved.rate in RATE_IDX) await link.send('SYST:SETT speed,' + RATE_IDX[saved.rate]);
+}
+function finish() { if (!running) return; running = false; if (bin) bin.flush(true); bin = null; if (cur.file) flush(cur, true); }
+/* ---- autosave: a CSV per measurement, appended to as it goes. Each append closes the file,
+ * because what Chrome holds open is only a temporary copy until then. */
+let writing = Promise.resolve();
+async function openFile(rec) {
+  try { rec.file = { h: await dir.getFileHandle(stamp(rec) + '.csv', { create: true }), rows: 0, size: 0, zero: rec.zero }; }
+  catch (e) { dir = null; say('自動保存のファイルを作れません。自動保存を切りました。(' + e.message + ')', true); }
+}
+function flush(rec, end) {
+  const f = rec.file, n = rec.s.n;
+  writing = writing.then(async () => {
+    const all = f.zero !== rec.zero || !f.rows; if (n <= f.rows && !all) { if (end) rec.saved = true; return; }   // a new zero: write it all again
+    const data = new TextEncoder().encode((all ? csvHead(rec.id, rec.s) : '') + csvRows(rec.id, rec.s, rec.zero, rec.wall, all ? 0 : f.rows, n)), at = all ? 0 : f.size, z = rec.zero;
+    const w = await f.h.createWritable({ keepExistingData: !all }); await w.write({ type: 'write', position: at, data }); await w.close();
+    f.rows = n; f.size = at + data.length; f.zero = z; f.at = Date.now(); if (end) rec.saved = true;
+  }).catch(e => { rec.file = null; say('自動保存に失敗しました。データは画面に残っているので、CSVボタンで保存してください。(' + e.message + ')', true); });
+  return writing;
+}
+async function disconnect() { await stop(); await link.send('SYST:LINK OFF'); await sleep(100); await link.close(); off(); }
+function off() { link = null; finish(); last = held = null; $('status').textContent = '未接続'; $('led').className = ''; sessions(); }
+let leaving = false;
+function lostPort() {
+  const was = running; off(); ui(); if (leaving) return;
+  say('メーターとの接続が切れました。測定データは履歴に残っています。' + (was ? '15 msで測定中だった場合、本体は記録を続けています。つなぎ直すか、本体のRECORD → F1で止めてください。' : ''), true);
+}
+
+/* ---- controls --------------------------------------------------------------- */
+const pressed = (box, val) => box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === String(val)));
+for (const k in FN) { const b = el('button'); b.dataset.v = k; b.style.setProperty('--c', FN[k].c); b.append(el('b', FN[k].key), el('span', FN[k].name)); $('rail').append(b); }
+function ui() {
+  const f = FN[id]; document.documentElement.style.setProperty('--acc', F().c);
+  pressed($('rail'), id); pressed($('spans'), view ? 'x' : span); pressed($('scales'), yMode);
+  $('ma').setAttribute('aria-pressed', showMa); $('hold').setAttribute('aria-pressed', !!held);
+  $('connect').textContent = link ? '切断' : 'メーターに接続'; $('demo').hidden = !!link; $('power').hidden = !link; $('power').disabled = busy; $('connect').disabled = busy;
+  $('run').disabled = !link || busy; $('run').textContent = running ? '■ 停止' : '● 測定開始'; $('run').className = running ? 'on' : '';
+  $('speed').disabled = running || !f.sp; $('speed').options[0].disabled = !f.fast; $('speed').value = !f.sp ? 'fix' : speed === 'fast' && !f.fast ? '2' : speed;
+  $('sess').disabled = $('step').disabled = $('open').disabled = running; $('auto').textContent = '自動保存 ' + (dir ? 'オン: ' + dir.name : 'オフ'); $('auto').setAttribute('aria-pressed', !!dir); $('zero').disabled = !last && !cur.s.n; $('hold').disabled = !last;
+  const opts = f.sensors ? f.sensors.map((n, i) => [i, n === 'KITS90' ? 'TYPE K' : n]) : f.r ? [[-1, f.ru || f.unit === 'A' ? 'AUTO (mA)' : 'AUTO'], ...f.r.map((x, i) => [i, fsText(x, f.ru || f.unit)])] : [];
+  $('ranges').replaceChildren(...opts.map(([i, t]) => { const b = el('button', t); b.dataset.v = i; return b; })); pressed($('ranges'), f.sensors ? Math.max(0, range) : range);
+  if (!opts.length) $('ranges').append(el('span', 'AUTO RANGE', 'dim'));
+  const amp = f.unit === 'A' || !!f.ru, big = amp && range >= 4, red = amp ? (big ? ['A'] : ['mA']) : ['VΩ']; if (id === 'POW') red.push('VΩ');
+  $('jacks').replaceChildren(...['A', 'mA', 'COM', 'VΩ'].map(j => { const d = el('div', undefined, 'jack' + (red.includes(j) ? ' red' : j === 'COM' ? ' blk' : '')); d.append(el('i'), document.createTextNode(j)); return d; }));
+  const drop = ['約101 Ωが直列に入ります(500 µAで約0.05 V降下)', '約101 Ωが直列に入ります(5 mAで約0.5 V降下)', '約1.2 Ωが直列に入ります(50 mAで約0.06 V降下)', '約1.2 Ωが直列に入ります(500 mAで約0.6 V降下)', '約0.02 Ωが直列に入ります', '7 A超は30秒まで。その後30秒休止'];
+  $('wire').textContent = id === 'POW' ? '電源−をCOM、負荷を電源+と電流端子の間、VΩを電源+へ。50 mA・500 mAレンジの電圧は500 mVまでなので、5 mA超はA端子(5 A)で。'
+    : amp ? `回路に直列に。VΩ端子は空に。${range >= 0 ? drop[range] : 'レンジ切替中は値が途切れます'}` : id === 'RES' || id === 'CONT' || id === 'DIOD' ? '回路の電源を切ってから当ててください' : id === 'CAP' ? 'コンデンサを放電してからつないでください'
+    : id === 'TEMP' ? 'センサーの+をVΩへ' : '測る場所に並列に当てます';
+  dirty = true;
+}
+function sessions() {
+  const p = x => String(x).padStart(2, '0');
+  $('sess').replaceChildren(...(recs.length ? [] : [new Option('なし', '')]), ...recs.map((r, i) => { const d = new Date(r.wall); return new Option(`${d.toDateString() === new Date().toDateString() ? '' : `${d.getMonth() + 1}/${d.getDate()} `}${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())} ${FN[r.id].name}${r.demo ? '(デモ)' : ''}${r.name ? ' 読込' : ''}`, i); }));
+  if (recs.length && !recs.includes(cur)) { $('sess').prepend(new Option('(新規)', '')); $('sess').value = ''; } else if (recs.length) $('sess').value = recs.indexOf(cur);
+}
+async function guard(f) { if (busy) return; busy = true; ui(); try { await f(); } catch (e) { say('エラー: ' + e.message, true); } busy = false; ui(); }
+$('connect').onclick = () => guard(async () => {
+  if (link) return disconnect();
+  if (!('serial' in navigator)) return say('このブラウザーはWeb Serialに対応していません。Google ChromeかMicrosoft Edgeで開いてください。', true);
+  let port; try { port = await navigator.serial.requestPort({ filters: [{ usbVendorId: 0x1a86 }] }); } catch (e) { return; }
+  await connect(port, false);
+});
+/* The USB side may stay up with the meter off, so silence is what tells that it went off. */
+$('power').onclick = () => guard(async () => {
+  if (!confirm('メーターの電源を切ります。\n\n測定は停止し、未保存のデータはCSVに保存します。電流を測っている場合は、先に回路の電源を切ってください。入れ直すには本体の電源ボタンを押す必要があります。')) return;
+  if (running) await stop();
+  if (cur.s.n && !cur.demo && !cur.saved) $('csv').onclick();
+  const l = link; if (!l) return;
+  leaving = true;
+  try {
+    say('電源を切っています…'); await l.send('SYST:SETT power_off,1'); await sleep(5000);
+    if (link && (await l.ask('*IDN?') || await l.ask('*IDN?'))) return say('メーターの電源が切れませんでした。本体の電源ボタンで切ってください。', true);
+    if (link) { await l.close(); off(); }
+    say('メーターの電源を切りました。');
+  } finally { leaving = false; }
+});
+$('demo').onclick = () => guard(() => connect(new FakePort(), true));
+$('run').onclick = () => guard(() => running ? stop() : start());
+$('rail').onclick = e => { const b = e.target.closest('button'); if (b) choose(b.dataset.v); };
+const jackOf = (k, r) => k === 'POW' ? 'P' : FN[k].unit === 'A' ? (r >= 4 ? 'A' : 'mA') : 'V';
+function choose(k) {
+  if (k === id) return;
+  guard(async () => {
+    const was = running, from = jackOf(id, range), to = jackOf(k, -1);
+    if (link && !demo && from !== to && !confirm(`${FN[k].name}に切り替えます。リードを回路から外してから、右の「リードの接続」のとおりに挿し替えてください。\n\nリードは回路から外れていますか?`)) return;
+    if (was) await stop();
+    pick(k); range = FN[k].sensors ? 0 : -1; ui(); sessions();
+    if (link) { await sendFn(); if (was && from === to) await start(); }
+  });
+}
+$('ranges').onclick = e => {
+  const v = e.target.dataset.v; if (v === undefined || +v === range) return;
+  guard(async () => {
+    if (link && !demo && jackOf(id, range) !== jackOf(id, +v) && !confirm('使う電流端子が変わります。回路の電源を切り、赤リードを挿し替えてください。よろしいですか?')) return;
+    range = +v; if (link) await (FN[id].sensors ? sendFn() : sendRange());
+  });
+};
+$('spans').onclick = e => { const v = e.target.dataset.v; if (v !== undefined) { span = +v; view = null; ui(); } };
+$('scales').onclick = e => { const v = e.target.dataset.v; if (v) { yMode = v; yView = null; ui(); } };
+$('ma').onclick = () => { showMa = !showMa; ui(); };
+const goLive = () => { view = sel = yView = null; ui(); }; $('live').onclick = goLive;
+$('hold').onclick = () => { held = held ? null : last; ui(); };
+$('zero').onclick = () => {
+  if (cur.zero) cur.zero = 0;
+  else { const s = cur.s, r = s.n ? stats(s, s.t[s.n - 1] - 1, Infinity) : { n: 0 }, v = r.n ? r.avg : last ? valueOf(id, last) : NaN; if (Number.isFinite(v)) cur.zero = v; }
+  ui();
+};
+$('sess').onchange = () => { const r = recs[$('sess').value]; if (r) { cur = r; view = sel = hover = yView = null; span = 0; } ui(); };
+function setLimits(clear) {
+  if (clear) $('hi').value = $('lo').value = '';
+  const g = i => { const t = $(i).value.trim(), v = t ? parseSI(t) : null; $(i).style.borderColor = t && v === null ? 'var(--crit)' : ''; return v; };
+  limHi = g('hi'); limLo = g('lo'); cur.bad = 0;
+  for (let i = 0; i < cur.s.n; i++) if (verdict(cur.s.v[i] - cur.zero, cur.s.f[i]) > 1 || cur.s.step && (verdict(cur.s.lo[i] - cur.zero, 0) > 1 || verdict(cur.s.hi[i] - cur.zero, 0) > 1)) cur.bad++;
+  dirty = true;
+}
+$('hi').oninput = $('lo').oninput = () => setLimits();
+const stamp = (rec = cur) => { const d = new Date(rec.wall), p = x => String(x).padStart(2, '0'); return `${rec.demo ? 'demo-' : ''}${rec.id}-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; };
+function save(blob, name) { const a = el('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+$('csv').onclick = () => { if (!cur.s.n) return say('保存するデータがありません。'); save(new Blob([toCsv(cur.id, cur.s, cur.zero, cur.wall)], { type: 'text/csv' }), stamp() + '.csv'); if (!running) cur.saved = true; };
+$('auto').onclick = () => guard(async () => {
+  if (dir) { dir = null; return; }
+  if (!window.showDirectoryPicker) return say('このブラウザーは自動保存に対応していません。CSVボタンで保存してください。', true);
+  try { dir = await window.showDirectoryPicker({ mode: 'readwrite', id: 'webmeter' }); } catch (e) { if (e.name !== 'AbortError') throw e; return; }
+  if (running) await openFile(cur);
+});
+$('open').onclick = () => $('file').click();
+$('file').onchange = () => { load($('file').files); $('file').value = ''; };
+async function load(files) {
+  if (running) return say('測定を停止してから開いてください。');
+  for (const f of files) try {
+    const x = fromCsv(await f.text(), f.name); cur = Object.assign(mk(x.id), x, { demo: /^demo-/.test(f.name), saved: true, name: f.name }); recs.push(cur); view = sel = hover = yView = null; span = 0; setLimits();
+  } catch (e) { say(f.name + ' を開けません: ' + e.message, true); }
+  sessions(); ui();
+}
+addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); load(e.dataTransfer.files); });
+$('png').onclick = () => {
+  if (!cur.s.n) return say('保存するデータがありません。');
+  hover = null; draw(); const k = devicePixelRatio || 1, c = el('canvas'), x = c.getContext('2d'), h = 40 * k; c.width = cv.width; c.height = cv.height + h;
+  x.fillStyle = '#11151b'; x.fillRect(0, 0, c.width, c.height); x.drawImage(cv, 0, h); x.fillStyle = '#eef2f6'; x.font = `600 ${14 * k}px system-ui,sans-serif`;
+  const r = stats(cur.s, X0, X1, cur.zero); x.fillText(`${F().name}${cur.demo ? '(デモ・模擬データ)' : ''}  ${new Date(cur.wall).toLocaleString('ja-JP')}  平均 ${si(r.avg, F().unit)}  最小 ${si(r.min, F().unit)}  最大 ${si(r.max, F().unit)}`, 14 * k, 25 * k);
+  c.toBlob(b => save(b, stamp() + '.png'));
+};
+$('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey || /INPUT|SELECT/.test(e.target.tagName)) return;
+  const b = { ' ': 'run', z: 'zero', h: 'hold', l: 'live', f: 'full', m: 'hand', '[': 'left', ']': 'right', '+': 'in', ';': 'in', '=': 'in', '-': 'out' }[e.key.toLowerCase()]; if (b) { e.preventDefault(); if (!e.repeat && !$(b).disabled) $(b).click(); }
+});
+addEventListener('beforeunload', e => { if (running && !demo || recs.some(r => !r.demo && !r.saved)) e.preventDefault(); });
+
+/* ---- drawing ------------------------------------------------------------------ */
+const C = { ink: '#eef2f6', ink2: '#98a4b1', grid: '#212932', axis: '#46515e', surf: '#11151b', crit: '#ec5a5b' };
+function fit(c) { const k = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight, x = c.getContext('2d'); if (c.width !== Math.round(w * k) || c.height !== Math.round(h * k)) { c.width = Math.round(w * k); c.height = Math.round(h * k); } x.setTransform(k, 0, 0, k, 0, 0); x.clearRect(0, 0, w, h); return [x, w, h]; }
+const cv = $('plot'), L = 82, R = 10, T = 10, B = 24; let W = 0, X0 = 0, X1 = 1, yOf = v => v;
+function win() { if (view) return view; const s = cur.s, e = s.n ? s.t[s.n - 1] : 0; return span ? [Math.max(0, e - span), Math.max(e, span)] : [0, Math.max(e, 1)]; }
+const xOf = t => L + (t - X0) / (X1 - X0) * (W - L - R), tOf = x => X0 + (x - L) / (W - L - R) * (X1 - X0);
+function fmtT(t, step) { if (X1 < 120) return t.toFixed(step < .01 ? 3 : step < .1 ? 2 : step < 1 ? 1 : 0) + ' s'; const s = Math.round(t), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, p = x => String(x).padStart(2, '0'); return (h > 23 ? Math.floor(h / 24) + '日 ' + p(h % 24) + ':' + p(m) : h ? h + ':' + p(m) : m) + ':' + p(s % 60); }
+function draw() {
+  let x, H; [x, W, H] = fit(cv); [X0, X1] = win();
+  const s = cur.s, z = cur.zero, u = F().unit, col = F().c, log = yMode === 'log', i0 = Math.max(0, s.lower(X0) - 1), i1 = Math.min(s.n, s.lower(X1) + 1);
+  let lo = Infinity, hi = -Infinity;
+  for (let i = i0; i < i1; i++) { let v = s.v[i] - z; if (Number.isNaN(v)) continue; if (log) { v = Math.abs(v); if (!v) continue; } if (v < lo) lo = v; if (v > hi) hi = v; if (s.step && !log) { lo = Math.min(lo, s.lo[i] - z); hi = Math.max(hi, s.hi[i] - z); } else if (s.step) hi = Math.max(hi, Math.abs(s.hi[i] - z)); }
+  if (lo > hi) { lo = log ? .001 : 0; hi = 1; }
+  let yt, floor = 0;
+  if (log) { hi = Math.ceil(Math.log10(hi) - 1e-9); lo = Math.max(Math.floor(Math.log10(lo)), hi - 7); if (hi <= lo) hi = lo + 1; floor = 10 ** lo; yt = []; for (let d = lo; d <= hi; d++) yt.push(10 ** d); }
+  else { if (yMode === 'zero') { lo = Math.min(lo, 0); hi = Math.max(hi, 0); } const pad = Math.max((hi - lo) * .09, Math.max(Math.abs(hi), Math.abs(lo)) * 2e-5, 1e-13); lo -= pad; hi += pad; yt = ticks(lo, hi, Math.max(2, Math.floor(H / 62))).at; }
+  if (yView) { [lo, hi] = yView; if (log) { floor = 10 ** (lo - 1); yt = ticks(lo, hi, 4).at.map(d => 10 ** d); } else yt = ticks(lo, hi, Math.max(2, Math.floor(H / 62))).at; }
+  Y = [lo, hi, H];
+  yOf = v => T + (hi - (log ? Math.log10(Math.max(Math.abs(v), floor)) : v)) / (hi - lo) * (H - T - B);
+  x.font = '13px "DIN Alternate","Avenir Next",system-ui,sans-serif'; x.textBaseline = 'middle'; x.textAlign = 'right'; x.lineWidth = 1;
+  const p = prefix(Math.max(...yt.map(Math.abs)), u), st = yt.length > 1 ? (yt[1] - yt[0]) / p[0] : 1, dg = Math.max(0, Math.min(6, -Math.floor(Math.log10(st) + 1e-9)));
+  for (const v of yt) { const y = Math.round(yOf(v)) + .5; x.strokeStyle = !log && Math.abs(v) < 1e-15 ? C.axis : C.grid; x.beginPath(); x.moveTo(L, y); x.lineTo(W - R, y); x.stroke(); x.fillStyle = C.ink2; x.fillText(log ? fsText(+v.toPrecision(3), u) : noNeg0((v / p[0]).toFixed(dg)) + ' ' + p[1] + u, L - 9, y); }
+  const xt = ticks(X0, X1, Math.max(2, Math.floor((W - L) / 105))); x.textAlign = 'center'; x.textBaseline = 'top';
+  for (const t of xt.at) { const q = Math.round(xOf(t)) + .5; if (q < L - 1 || q > W - R) continue; x.strokeStyle = C.grid; x.beginPath(); x.moveTo(q, T); x.lineTo(q, H - B); x.stroke(); if (q < W - 26) { x.fillStyle = C.ink2; x.fillText(fmtT(t, xt.step), Math.max(q, L + 10), H - B + 8); } }
+  x.save(); x.beginPath(); x.rect(L, T - 6, W - L - R + 6, H - T - B + 8); x.clip();
+  if (sel) { x.fillStyle = col + '30'; x.fillRect(xOf(sel[0]), T, xOf(sel[1]) - xOf(sel[0]), H - T - B); }
+  /* One vertical min-max stroke per pixel column when dense, so a one-reading spike never disappears. */
+  const dense = i1 - i0 > (W - L) * 2, path = new Path2D(), gap = s.step ? s.step * 2.5 : Math.max(GAP_S, (running ? period : .017) * 4, i1 - i0 > 3 ? (s.t[i1 - 1] - s.t[i0]) / (i1 - i0) * 4 : 0); let pen = false, c = null, a, b, e, pt = 0;
+  const flush = () => { if (c !== null) { path.lineTo(c, a); path.lineTo(c, b); path.lineTo(c, e); c = null; } };
+  for (let i = i0; i < i1; i++) {
+    const v = s.v[i] - z; if (Number.isNaN(v)) { flush(); pen = false; continue; }
+    const q = dense ? Math.round(xOf(s.t[i])) : xOf(s.t[i]), y = yOf(v);
+    if (pen && s.t[i] - pt > gap) { flush(); pen = false; } pt = s.t[i];
+    if (!pen) { path.moveTo(q, y); pen = true; c = q; a = b = e = y; } else if (q === c) { if (y < a) a = y; if (y > b) b = y; e = y; } else { flush(); path.lineTo(q, y); c = q; a = b = e = y; }
+  }
+  if (s.step) {                                              // the min-max of each interval, behind the mean
+    x.fillStyle = col; x.globalAlpha = .28;
+    for (let i = i0; i < i1; i++) if (!Number.isNaN(s.v[i])) { const e = xOf(s.t[i]), b = xOf(Math.max(s.t[i] - s.step, 0)), y = yOf(s.hi[i] - z), y2 = yOf(s.lo[i] - z); x.fillRect(Math.min(b, e - 1), Math.min(y, y2), Math.max(1, e - b), Math.max(1, Math.abs(y2 - y))); }
+    x.globalAlpha = 1;
+  }
+  flush(); x.lineJoin = 'round'; x.globalAlpha = .2; x.strokeStyle = col; x.lineWidth = 8; x.stroke(path); x.globalAlpha = 1; x.lineWidth = dense ? 1.3 : 2; x.stroke(path);
+  if (showMa && !s.step && i1 > i0) {
+    let j = Math.max(0, s.lower(s.t[i0] - 1)), sum = 0, n = 0, m = false; x.strokeStyle = C.ink; x.lineWidth = 2; x.beginPath();
+    for (let i = j; i < i1; i++) { if (!Number.isNaN(s.v[i])) { sum += s.v[i]; n++; } while (s.t[j] < s.t[i] - 1) { if (!Number.isNaN(s.v[j])) { sum -= s.v[j]; n--; } j++; } if (i < i0) continue; if (!n || Number.isNaN(s.v[i])) { m = false; continue; } const y = yOf(sum / n - z); m ? x.lineTo(xOf(s.t[i]), y) : x.moveTo(xOf(s.t[i]), y); m = true; }
+    x.stroke();
+  }
+  x.setLineDash([7, 5]); x.lineWidth = 1.5; x.textAlign = 'right';
+  for (const [v, n, base] of [[limHi, '上限', 'bottom'], [limLo, '下限', 'top']]) if (v !== null) { const y = yOf(v); x.strokeStyle = C.crit; x.beginPath(); x.moveTo(L, y); x.lineTo(W - R, y); x.stroke(); x.fillStyle = C.ink; x.textBaseline = base; x.fillText(n + ' ' + si(v, u), W - R - 6, y + (base === 'top' ? 4 : -3)); }
+  x.setLineDash([]); x.fillStyle = C.crit; for (let i = i0; i < i1; i++) if (s.f[i] & F_OVER) x.fillRect(xOf(s.t[i]) - 1, T - 6, 2.5, 6);
+  const dot = i => { if (Number.isNaN(s.v[i])) return; x.beginPath(); x.arc(xOf(s.t[i]), yOf(s.v[i] - z), 5, 0, 7); x.fillStyle = col; x.fill(); x.strokeStyle = C.surf; x.lineWidth = 2; x.stroke(); };
+  if (hover !== null && hover < s.n) { const q = Math.round(xOf(s.t[hover])) + .5; x.strokeStyle = C.axis; x.lineWidth = 1; x.beginPath(); x.moveTo(q, T); x.lineTo(q, H - B); x.stroke(); dot(hover); } else if (running && !view && s.n) dot(s.n - 1);
+  x.restore(); mini();
+  if (!s.n) { x.fillStyle = C.ink2; x.font = '14px system-ui,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(link ? '「測定開始」(スペースキー)でグラフを描きます' : '「メーターに接続」、または「デモ」で始めます', L + (W - L) / 2, H / 2 - 14); }
+}
+function tip() {
+  const e = $('tip'), s = cur.s; if (hover === null || hover >= s.n) { e.style.display = 'none'; return; }
+  const v = s.v[hover], i = hover; e.replaceChildren(el('b', s.f[i] & F_OVER ? (F().unit === 'Ω' ? 'Open' : 'OVERLOAD') : s.f[i] & F_HUNT ? '-----' : si(v - cur.zero, F().unit, 6)), el('span', new Date(cur.wall + s.t[i] * 1000).toLocaleTimeString('ja-JP') + ' · ' + s.t[i].toFixed(s.step ? 0 : 3) + ' s' + (s.step && !Number.isNaN(v) ? ` · 最小 ${si(s.lo[i] - cur.zero, F().unit)} · 最大 ${si(s.hi[i] - cur.zero, F().unit)}` : '') + (cur.id === 'POW' && !s.step ? ` · ${si(v / s.w[i], 'A')} · ${si(s.w[i], 'V')}` : '')));
+  e.style.display = 'block'; const q = xOf(s.t[i]); e.style.left = (q + 16 + e.offsetWidth > W ? q - 16 - e.offsetWidth : q + 16) + 'px'; e.style.top = '14px';
+}
+function gauge(v, fs) {
+  const [x, w] = fit($('gauge')); if (!fs) return;
+  const bi = ['DCV', 'DCI', 'POW'].includes(id), lo = bi ? -1 : 0, X = f => 2 + (f - lo) / (1 - lo) * (w - 4), N = bi ? 40 : 50, r = v / fs;
+  for (let i = 0; i <= N; i++) { const f = lo + (1 - lo) * i / N, big = i % 5 === 0; x.fillStyle = big ? C.axis : C.grid; x.fillRect(X(f) - .5, 0, 1, big ? 9 : 5); }
+  x.fillStyle = C.grid; x.beginPath(); x.roundRect(2, 14, w - 4, 8, 4); x.fill();
+  if (Number.isFinite(r)) { const e = X(Math.max(lo, Math.min(1, r))), o = X(0); x.fillStyle = Math.abs(r) > 1 ? C.crit : FN[id].c; x.shadowColor = x.fillStyle; x.shadowBlur = 12; x.beginPath(); x.roundRect(Math.min(o, e), 14, Math.max(3, Math.abs(e - o)), 8, 4); x.fill(); x.shadowBlur = 0; }
+  x.fillStyle = C.ink2; x.font = '12.5px "DIN Alternate","Avenir Next",system-ui,sans-serif'; x.textBaseline = 'top'; const un = FN[id].ru || FN[id].unit;
+  x.textAlign = 'left'; x.fillText(bi ? '−' + fsText(fs, un) : '0', 2, 24); x.textAlign = 'right'; x.fillText(fsText(fs, un), w - 2, 24); if (bi) { x.textAlign = 'center'; x.fillText('0', w / 2, 24); }
+}
+function numbers() {
+  const f = FN[id], m = held || last, tags = [[f.en, 'hot']], same = cur.id === id, z = same ? cur.zero : 0; let v = NaN, fs = 0;
+  if (m) {
+    v = valueOf(id, m) - z; fs = f.r ? f.r[m.range] : f.fs || 0;
+    const word = m.flags & F_OVER ? (f.unit === 'Ω' ? 'Open' : 'OVERLOAD') : m.flags & F_HUNT || Number.isNaN(v) ? '-----' : '', [n, u] = word ? [word, ''] : byRange(v, id === 'POW' ? 0 : fs, f.unit);
+    $('now').textContent = n.replace('-', '−'); $('now').className = word && word !== '-----' ? 'word' : ''; $('unit').textContent = u;
+    if (f.r) tags.push([(m.flags & 16 ? 'AUTO ' : 'MANUAL ') + fsText(fs, f.ru || f.unit)]); if (f.sensors) tags.push([['TYPE K', 'PT100', 'PT1000'][m.range]]);
+    $('sub').textContent = id === 'POW' ? `${si(m.sec, 'V')}\n${si(m.value, 'A')}` : z ? 'ZERO\n' + si(z, f.unit) : '';
+    if (m.flags & 4) tags.push(['METER HOLD']);
+    const j = verdict(v, m.flags); if (j) tags.push([['', 'PASS', 'LOW', 'HIGH'][j], j === 1 ? 'ok' : 'bad']);
+  } else { $('now').textContent = '-----'; $('now').className = ''; $('unit').textContent = f.unit; $('sub').textContent = ''; }
+  if (held) tags.push(['HOLD', 'hot']); if (z) tags.push(['ZERO', 'hot']); if (running) tags.push(['● RUN', 'bad']); if (demo && link) tags.push(['DEMO']);
+  $('heroTop').replaceChildren(...tags.map(([t, c]) => el('span', t, 'tag ' + (c || '')))); gauge(id === 'POW' ? (m ? m.value : NaN) : v + z, fs);
+  const w = sel || win(), r = stats(cur.s, w[0], w[1], cur.zero), u = F().unit, g = (k, d) => r.n ? si(r[k], u, d) : '--', rows = [['平均', g('avg', 6)], ['最小', g('min', 6)], ['最大', g('max', 6)], ['最大−最小', r.n ? si(r.max - r.min, u) : '--'], ...(cur.s.step ? [] : [['標準偏差', g('sd', 4)]])];
+  if ((u === 'V' || u === 'A') && !cur.s.step) rows.push(['実効値', g('rms', 6)]);
+  if (u === 'A' || u === 'W') rows.push([u === 'A' ? '電荷量' : '電力量', r.n ? si(r.integral / 3600, u + 'h') : '--']);
+  rows.push(['時間', r.n ? (r.time < 120 ? r.time.toFixed(2) + ' 秒' : (r.time / 60).toFixed(1) + ' 分') : '--'], ['件数', r.n.toLocaleString()]); if (r.over) rows.push(['オーバー', r.over + ' 件']);
+  if (limHi !== null || limLo !== null) rows.push(['不合格(全体)', cur.bad.toLocaleString() + ' 件']);
+  $('statsT').textContent = sel ? '統計(選択範囲)' : '統計(表示範囲)'; $('stats').replaceChildren(...rows.flatMap(([k, t]) => [el('dt', k), el('dd', t)]));
+  const [x, hw, hh] = fit($('hist')); if (r.n > 3) {
+    const n = 32, h = histogram(cur.s, w[0], w[1], cur.zero, r.min, r.max, n), top = Math.max(...h), bw = hw / n; x.fillStyle = F().c;
+    h.forEach((k, i) => { if (k) { const y = Math.max(2, k / top * (hh - 22)); x.beginPath(); x.roundRect(i * bw + 1, hh - 17 - y, bw - 2, y, [3, 3, 0, 0]); x.fill(); } });
+    x.fillStyle = C.axis; x.fillRect(0, hh - 17, hw, 1); x.fillStyle = C.ink2; x.font = '12.5px "DIN Alternate","Avenir Next",system-ui,sans-serif'; x.textBaseline = 'bottom'; x.textAlign = 'left'; x.fillText(si(r.min, u, 4), 0, hh); x.textAlign = 'right'; x.fillText(si(r.max, u, 4), hw, hh);
+  }
+  $('rate').textContent = running && times.length > 3 ? `${cur.file ? '● 保存 ' + (cur.file.at ? new Date(cur.file.at).toLocaleTimeString('ja-JP') : '待ち') + ' · ' : ''}${(period * 1e3).toFixed(1)} ms · ${(1 / period).toFixed(period > .1 ? 1 : 0)} 回/秒 · 欠落 ${lost}` : '';
+}
+let lastDraw = 0, lastNum = 0;
+function frame(ms) {
+  if (dirty && ms - lastDraw > 30) { lastDraw = ms; dirty = false; draw(); tip(); if (ms - lastNum > 110) { lastNum = ms; numbers(); } else dirty = true; }
+  requestAnimationFrame(frame);
+}
+/* Moving about. While measuring, a view that reaches the newest reading keeps following it. */
+const pos = e => e.clientX - e.currentTarget.getBoundingClientRect().left, ypos = e => e.clientY - e.currentTarget.getBoundingClientRect().top;
+const endT = () => cur.s.n ? cur.s.t[cur.s.n - 1] : 0;
+function show(a, b, follow = true) {
+  const e = endT(), full = Math.max(e, 1), w = Math.max(.05, Math.min(b - a, full * 1.05));
+  if (running && follow && b >= e) { span = w; view = null; }
+  else { a = Math.max(0, Math.min(a, Math.max(0, full - w * .5))); view = [a, a + w]; }
+  ui();
+}
+function zoom(k, at) { const [a, b] = win(); if (running && !view) return show(b - (b - a) * k, b); at = at ?? (a + b) / 2; show(at - (at - a) * k, at + (b - at) * k, k > 1); }
+function pan(f) { const [a, b] = win(), d = (b - a) * f; if (d < 0) { const n = Math.max(0, a + d); view = [n, n + b - a]; ui(); } else show(a + d, b + d); }
+function zoomY(k, y) { const [lo, hi, H] = Y, f = y === undefined ? .5 : Math.max(0, Math.min(1, (y - T) / (H - T - B))), c = hi - f * (hi - lo), w = (hi - lo) * k; if (!(w > Math.max(Math.abs(c), 1e-12) * 1e-7) || w > 1e13) return; yView = [c - w * (1 - f), c + w * f]; ui(); }
+cv.onpointerdown = e => { if (e.button || !cur.s.n) return; cv.setPointerCapture(e.pointerId); const q = pos(e); drag = { x: q, y: ypos(e), t: tOf(q), axis: q < L, v: win(), Y: [...Y] }; };
+cv.onpointermove = e => {
+  const q = pos(e), y = ypos(e), t = tOf(q), s = cur.s; cv.style.cursor = q < L ? 'ns-resize' : '';
+  if (drag && (drag.on || Math.hypot(q - drag.x, y - drag.y) > 4)) {
+    const [lo, hi, H] = drag.Y, dy = (y - drag.y) / (H - T - B) * (hi - lo), first = !drag.on; drag.on = true;
+    if (drag.axis) { yView = [lo + dy, hi + dy]; }
+    else if (hand) { const w = drag.v[1] - drag.v[0], d = (drag.x - q) / (W - L - R) * w; if (Math.abs(y - drag.y) > 12 || drag.vert) { drag.vert = true; yView = [lo + dy, hi + dy]; } show(drag.v[0] + d, drag.v[1] + d, d > 0); }
+    else { if (first) { view = [X0, X1]; ui(); } sel = [Math.min(drag.t, t), Math.max(drag.t, t)]; }
+  }
+  if (s.n && !(drag && (hand || drag.axis)) && q >= L) { let i = Math.min(s.lower(t), s.n - 1); if (i && t - s.t[i - 1] < s.t[i] - t) i--; hover = i; } else hover = null; dirty = true;
+};
+cv.onpointerup = cv.onpointercancel = () => { if (drag && !drag.on) sel = null; drag = null; dirty = true; };
+cv.onpointerleave = () => { hover = null; dirty = true; };
+cv.ondblclick = e => { if (pos(e) < L) { yView = null; ui(); } else goLive(); };
+cv.addEventListener('wheel', e => {
+  e.preventDefault(); if (!cur.s.n) return; const q = pos(e), k = Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * (e.ctrlKey ? .02 : .006));   // ctrlKey: a trackpad pinch
+  if (q < L || e.altKey) return zoomY(k, ypos(e));
+  if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return pan(e.deltaX / W); zoom(k, tOf(q));
+}, { passive: false });
+$('hand').onclick = () => { hand = !hand; $('hand').setAttribute('aria-pressed', hand); cv.classList.toggle('hand', hand); };
+$('left').onclick = () => pan(-.5); $('right').onclick = () => pan(.5); $('out').onclick = () => zoom(1.8);
+$('in').onclick = () => { if (sel && sel[1] - sel[0] > .05) { show(sel[0], sel[1], false); } else zoom(1 / 1.8); };
+$('yin').onclick = () => zoomY(1 / 1.6); $('yout').onclick = () => zoomY(1.6);
+
+/* The whole record in one strip, with the part on show framed. */
+const mv = $('mini'); let mpath = null, mAt = 0, mKey = '', mFull = 1, mdrag = null; const mx = t => t / mFull * mv.clientWidth;
+function mini() {
+  const [x, w, h] = fit(mv), s = cur.s, key = cur.wall + cur.id + w + '/' + s.n; if (!s.n) return;
+  if (key !== mKey && now() - mAt > .4 || !mpath || !mKey.startsWith(cur.wall + cur.id)) {
+    mAt = now(); mKey = key; mFull = Math.max(endT(), 1); mpath = new Path2D(); let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < s.n; i++) { const v = s.v[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
+    const y = v => h - 4 - (v - lo) / (hi - lo || 1) * (h - 8); let c = null, a, b, pen = false; const put = () => { if (c === null) return; pen ? mpath.lineTo(c, a) : mpath.moveTo(c, a); mpath.lineTo(c, b); pen = true; c = null; };
+    for (let i = 0; i < s.n; i++) { if (Number.isNaN(s.v[i])) { put(); pen = false; continue; } const q = Math.round(mx(s.t[i])), z = y(s.v[i]); if (q !== c) { put(); c = q; a = b = z; } else { if (z < a) a = z; if (z > b) b = z; } } put();
+  }
+  x.fillStyle = '#0c1015'; x.beginPath(); x.roundRect(0, 0, w, h, 6); x.fill(); x.strokeStyle = C.ink2; x.lineWidth = 1; x.stroke(mpath);
+  const a = Math.max(0, mx(X0)), b = Math.min(w, mx(X1)); x.fillStyle = F().c + '38'; x.strokeStyle = F().c; x.lineWidth = 2; x.beginPath(); x.roundRect(Math.min(a + 1, w - 6), 1, Math.max(5, b - a - 2), h - 2, 5); x.fill(); x.stroke();
+}
+mv.onpointerdown = e => {
+  if (!cur.s.n) return; mv.setPointerCapture(e.pointerId); const q = pos(e), [a, b] = win(), A = mx(a), Z = mx(Math.min(b, mFull)), edge = Z - A > 24;
+  mdrag = { q, v: [a, b], mode: edge && Math.abs(q - A) < 7 ? 'l' : edge && Math.abs(q - Z) < 7 ? 'r' : 'm' };
+  if (mdrag.mode === 'm' && (q < A || q > Z)) { const c = q / mv.clientWidth * mFull, w = b - a; show(c - w / 2, c + w / 2, c > a); mdrag.v = win(); }
+};
+mv.onpointermove = e => {
+  const q = pos(e); if (!mdrag) { const [a, b] = win(); mv.style.cursor = Math.abs(q - mx(a)) < 7 || Math.abs(q - mx(Math.min(b, mFull))) < 7 ? 'ew-resize' : 'grab'; return; }
+  const d = (q - mdrag.q) / mv.clientWidth * mFull, [a, b] = mdrag.v;
+  if (mdrag.mode === 'l') show(Math.max(0, Math.min(a + d, b - .05)), b); else if (mdrag.mode === 'r') show(a, Math.max(b + d, a + .05), d > 0); else show(a + d, b + d, d > 0);
+};
+mv.onpointerup = mv.onpointercancel = () => { mdrag = null; };
+cv.onkeydown = e => { if (!cur.s.n || !/^Arrow(Left|Right)$/.test(e.key)) return; e.preventDefault(); hover = Math.max(0, Math.min(cur.s.n - 1, (hover ?? cur.s.n - 1) + (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 20 : 1))); dirty = true; };
+new ResizeObserver(() => { dirty = true; }).observe(cv);
+
+/* ---- demo: a pretend meter speaking the same protocol ------------------------- */
+class FakePort {
+  async open() {
+    const enc = new TextEncoder(), st = { fn: 'VOLT', range: 2, auto: 1, rate: 'S', rec: 0, power: 0 }, o = { int: '1', full: 'STOP' }; let seq = 0, out, t = 0;
+    const text = () => Object.entries(st).map(e => e.join('=')).join(';'), of = () => Object.values(FN).find(f => f.st === st.fn);
+    this.readable = new ReadableStream({ start: c => { out = s => { try { c.enqueue(enc.encode(s)); } catch (e) {} }; } });
+    this.writable = new WritableStream({ write: b => {
+      const c = new TextDecoder().decode(b).trim(), a = c.split(' ')[1];
+      const reply = { '*IDN?': 'OWON,DEMO,0,OpenOWON-demo', 'SYST:STAT?': text(), 'LOG:INT?': o.int, 'LOG:FULL?': o.full, 'LOG:STAT?': String(st.rec), 'LOG:POIN?': '0', 'SYST:ERR?': '0,"No error"' }[c];
+      if (this.dead) return;
+      if (reply) return void setTimeout(() => out(reply + '\r\n'), 2);
+      if (c.startsWith('CONF:')) { const f = Object.values(FN).find(f => f.conf === c.split(' ')[0]); st.fn = f.st; st.power = 0; st.range = f.sensors ? f.sensors.indexOf(a) : 0; }
+      else if (c === 'FUNC2 POW') st.power = 1; else if (c.startsWith('RANGE ')) { st.range = a - 1; st.auto = 0; } else if (c === 'AUTO ON') st.auto = 1;
+      else if (c === 'SYST:SETT power_off,1') this.dead = true;
+      else if (c === 'LOG:STAR') st.rec = 1; else if (c === 'LOG:STOP') st.rec = 0; else if (c.startsWith('SYST:SETT speed,')) st.rate = 'SMFVU'[c.slice(-1)];
+      else if (c.startsWith('LOG:INT ')) o.int = a; else if (c.startsWith('LOG:FULL ')) o.full = a;
+    } });
+    const N = k => (Math.random() + Math.random() + Math.random() - 1.5) * k;
+    const sig = { 'VOLT': () => 3.3 + .06 * Math.sin(t / 900) - (t % 3000 < 160 ? .22 : 0) + N(.002), 'VOLT AC': () => 101.2 + .7 * Math.sin(t / 4000) + N(.08), 'CURR': () => (t % 2000 < 120 ? 3.2e-4 + 6e-5 * Math.sin(t / 9) : 1.2e-5) + N(5e-7), 'CURR AC': () => .042 + N(1e-4),
+      'RES': () => 10012 + 9 * Math.sin(t / 2500) + N(1.5), 'CONT': () => .4 + N(.05), 'DIOD': () => .612 + N(5e-4), 'CAP': () => 1.003e-7 + N(1e-10), 'FREQ': () => 50.01 + N(.01), 'TEMP': () => 24.6 + 1.5 * Math.sin(t / 7000) + N(.03) };
+    this.timer = setInterval(() => {
+      if (this.dead) return;
+      const sp = of().sp, p = st.power ? 1500 : st.rec ? 17 : sp ? { F: 61, M: 123 }[st.rate] || 246 : st.fn === 'CAP' ? 1300 : 240; t += 17; if (Math.floor(t / p) === Math.floor((t - 17) / p)) return;
+      const v = st.power ? .52 + .1 * Math.sin(t / 3000) + N(.002) : sig[st.fn](), r = of().r; if (st.auto && r) st.range = Math.max(0, r.findIndex(f => f >= Math.abs(v)));
+      const over = r && Math.abs(v) > r[st.range] * 1.1;
+      out(`${RS}R,${seq++},${st.fn},${st.range},${((over ? 1 : 0) + st.auto * 16).toString(16)},${v.toExponential(7).toUpperCase()}${st.power ? ',' + (5.02 + N(.004)).toExponential(7) : ''}\r\n`);
+    }, 17);
+  }
+  async close() { clearInterval(this.timer); }
+}
+ui(); requestAnimationFrame(frame);
+$('ver').textContent = 'v' + VERSION;
+// Installable only when served over http (install.command); opened as a file, the page works as before.
+if (location.protocol.startsWith('http') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.warn(e));
+let offer; addEventListener('beforeinstallprompt', e => { e.preventDefault(); offer = e; $('install').hidden = false; });
+addEventListener('appinstalled', () => { $('install').hidden = true; });
+$('install').onclick = async () => { const o = offer; offer = null; $('install').hidden = true; if (o) await o.prompt(); };
+/* Connects by itself when Chrome still remembers the port. It forgets adapters with no serial number (CH340)
+ * when it quits or they are unplugged; then the button has to be used once. */
+async function autoConnect() {
+  if (link || busy || !('serial' in navigator)) return;
+  const ports = (await navigator.serial.getPorts()).filter(p => p.getInfo().usbVendorId === 0x1a86);
+  if (ports.length === 1) guard(() => connect(ports[0], false));
+}
+if ('serial' in navigator) navigator.serial.addEventListener('connect', () => setTimeout(autoConnect, 1500));   // the meter needs a moment to start
+if (location.hash !== '#demo') autoConnect();
+if (location.hash === '#demo') guard(async () => { await connect(new FakePort(), true); await start(); });
+})();
+if (typeof module !== 'undefined') module.exports = { FN, LineSplitter, parseLine, valueOf, Series, stats, si, byRange, fsText, parseSI, ticks, histogram, spread, toCsv, csvHead, csvRows, fromCsv, Binner, F_OVER };
+</script>
+</body>
+</html>

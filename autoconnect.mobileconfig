@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>PayloadContent</key>
+	<array>
+		<dict>
+			<key>PayloadDisplayName</key>
+			<string>Chrome: シリアルポートの許可</string>
+			<key>PayloadIdentifier</key>
+			<string>org.openowon.webmeter.serial.chrome</string>
+			<key>PayloadType</key>
+			<string>com.google.Chrome</string>
+			<key>PayloadUUID</key>
+			<string>3018FD0B-BAD9-4D1A-B381-F36B75F66C67</string>
+			<key>PayloadVersion</key>
+			<integer>1</integer>
+			<key>SerialAllowUsbDevicesForUrls</key>
+			<array>
+				<dict>
+					<key>devices</key>
+					<array>
+						<dict>
+							<key>product_id</key>
+							<integer>29987</integer>
+							<key>vendor_id</key>
+							<integer>6790</integer>
+						</dict>
+					</array>
+					<key>urls</key>
+					<array>
+						<string>http://localhost:18241</string>
+					</array>
+				</dict>
+			</array>
+		</dict>
+	</array>
+	<key>PayloadDescription</key>
+	<string>Chromeで、このMacのWebMeter(http://localhost:18241)だけに、CH340 USBシリアル(1A86:7523)の使用を常に許可します。</string>
+	<key>PayloadDisplayName</key>
+	<string>WebMeter 自動接続</string>
+	<key>PayloadIdentifier</key>
+	<string>org.openowon.webmeter.serial</string>
+	<key>PayloadRemovalDisallowed</key>
+	<false/>
+	<key>PayloadScope</key>
+	<string>User</string>
+	<key>PayloadType</key>
+	<string>Configuration</string>
+	<key>PayloadUUID</key>
+	<string>3A5A2039-F58B-4981-8C25-F0E7AA301E9D</string>
+	<key>PayloadVersion</key>
+	<integer>1</integer>
+</dict>
+</plist>
