@@ -2,7 +2,7 @@
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const src = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8').match(/<script>([\s\S]*)<\/script>/)[1];
 const m = { exports: {} }; new Function('module', src)(m);
-const { FN, LineSplitter, parseLine, valueOf, Series, stats, si, byRange, fsText, parseSI, ticks, histogram, spread, toCsv, csvHead, csvRows, fromCsv, Binner, F_OVER } = m.exports;
+const { FN, LineSplitter, parseLine, valueOf, Series, stats, si, byRange, fsText, parseSI, ticks, histogram, spread, toCsv, csvHead, csvRows, fromCsv, retime, Binner, F_OVER } = m.exports;
 const eq = assert.deepStrictEqual, near = (a, b, e = 1e-12) => assert(Math.abs(a - b) <= e, `${a} != ${b}`);
 
 // records split across chunks; a line as the meter sent it
@@ -57,4 +57,9 @@ eq([back.id, back.wall, back.s.n, back.s.hi[1], back.s.step], ['ACV', wall, 3, 9
 const rb = fromCsv(toCsv('RES', s, 0, wall) + '2026-12-31T00:0', 'renamed.csv'); eq([rb.id, rb.s.n, rb.s.f[13]], ['RES', s.n, F_OVER]); near(stats(rb.s, 0, 9).avg, y.avg, 1e-3);
 const pb = fromCsv(toCsv('POW', p, 0, wall), 'POW-20261231-120000.csv'); eq([pb.id, pb.s.w[0], pb.s.r[0]], ['POW', 4, 4]);
 assert.throws(() => fromCsv('a,b\n1,2', 'x.csv'));
+// a burst after the meter redrew its screen (arrivals from a real meter): 4 from the start of the gap, 3 from its end
+const bt = retime(.5214, [.665, .6678, .6705, .6732, .6761, .6767, .6848]);
+[.5377, .554, .5703, .5866, .6522, .6685, .6848].forEach((x, i) => near(bt[i], x, 1e-9));
+[1, 2, 3, 5, 12].forEach(n => { const o = retime(1, Array.from({ length: n }, (_, i) => 1.06 + i * .0027)); assert(o.every((x, i) => x > (i ? o[i - 1] : 1))); near(o[n - 1], 1.06 + (n - 1) * .0027); });
+
 console.log('ok');

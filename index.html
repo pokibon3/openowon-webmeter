@@ -6,7 +6,7 @@
 <title>WebMeter - OpenOWON</title>
 <meta name="theme-color" content="#07090c">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon-192.png">
+<link rel="icon" href="icon-192-v2.png">
 <style>
 :root {
   color-scheme:dark; --acc:#d28e05;
@@ -234,6 +234,17 @@ function spread(now, k, period, last) {
   for (let i = 0; i < k; i++) { let t = now - (k - 1 - i) * period; if (t <= last) t = last + 1e-4; o.push(t); last = t; }
   return o;
 }
+/* At 15 ms the meter goes quiet for ~150 ms when it redraws its screen: it queues the first 4 readings, drops
+ * what follows, then sends the queue and the newest 2-3 in one burst. arr: the burst's arrival times, prev: the
+ * reading before it. Returns when they were taken (checked against 50 Hz hum recorded on a real meter). */
+const STEP15 = .0163, QUIET = .05;
+function retime(prev, arr) {
+  const n = arr.length, q = Math.min(4, Math.max(0, n - 2)), o = arr.slice();
+  for (let i = n - 2; i >= q; i--) o[i] = Math.min(o[i], o[i + 1] - STEP15);
+  for (let i = q - 1; i >= 0; i--) o[i] = Math.min(prev + (i + 1) * STEP15, o[i + 1] - 1e-3);
+  for (let i = 0, l = prev; i < n; i++) l = o[i] = Math.max(o[i], l + 1e-4);
+  return o;
+}
 const csvUnit = id => ({ 'Ω': 'ohm', '°C': 'degC' })[FN[id].unit] || FN[id].unit;
 const csvRange = (id, i) => { const F = FN[id]; return F.r ? fsText(F.r[i], F.ru || F.unit).replace('µ', 'u').replace('Ω', 'ohm').replace(' ', '') : F.sensors ? F.sensors[i] : ''; };
 function csvHead(id, s) { const u = csvUnit(id); return `time_iso,elapsed_s,value_${u}${s.step ? `,min_${u},max_${u}` : id === 'POW' ? ',current_A,voltage_V' : ''},range,status\r\n`; }
@@ -267,7 +278,7 @@ function fromCsv(text, name) {
 /* ---- end of the pure part -------------------------------------------------- */
 
 if (typeof document !== 'undefined') (() => {
-const VERSION = '0.9.5';
+const VERSION = '0.9.7';
 const $ = id => document.getElementById(id), el = (t, x, c) => { const e = document.createElement(t); if (x !== undefined) e.textContent = x; if (c) e.className = c; return e; };
 const now = () => performance.now() / 1000, sleep = ms => new Promise(r => setTimeout(r, ms));
 let link = null, demo = false, running = false, busy = false, saved = null, state = {}, okToErase = false;
@@ -328,9 +339,14 @@ function samples(at, r) {
   if (running) {
     const s = cur.s, ts = spread(at - t0, mine.length, period, tail);
     mine.forEach((m, i) => { const v = valueOf(id, m); bin ? bin.add(ts[i], v, m.range, m.flags) : s.push(ts[i], v, m.range, m.flags, m.sec); if (verdict(v - cur.zero, m.flags) > 1) { cur.bad++; alarm(); } });
+    if (isFast() && !bin) ts.forEach((a, i) => {
+      const j = s.n - ts.length + i, before = i ? ts[i - 1] : tail;
+      if (burst && a - before < STEP15 * .9) burst.arr.push(a); else burst = j > 0 && a - before > QUIET ? { j, prev: s.t[j - 1], arr: [a] } : null;
+      if (burst) retime(burst.prev, burst.arr).forEach((x, k) => { s.t[burst.j + k] = x; });
+    });
     tail = ts[ts.length - 1]; times.push(...ts); if (times.length > 41) times.splice(0, times.length - 41);
     if (times.length > 3) { const p = (tail - times[0]) / (times.length - 1); if (p > .001 && p < 8) period = p; }
-    if (cur.file && now() - flushAt > Math.max(10, cur.file.size / 2e6)) { flushAt = now(); flush(cur); }
+    if (cur.file && !burst && now() - flushAt > Math.max(10, cur.file.size / 2e6)) { flushAt = now(); flush(cur); }
   }
   dirty = true;
 }
@@ -402,7 +418,7 @@ async function start() {
   await link.ask('SYST:ERR?');
   if (fast) await link.send('LOG:FULL ROLL', 'LOG:INT 0.015');
   else if (FN[id].sp) await link.send('SYST:SETT speed,' + (speed === 'fast' ? 2 : speed));
-  const z = cur.zero; cur = mk(id); cur.zero = z; bin = cur.s.step ? new Binner(cur.s) : null; times = []; tail = -1; cur.wall = Date.now(); cur.demo = demo;
+  const z = cur.zero; cur = mk(id); cur.zero = z; bin = cur.s.step ? new Binner(cur.s) : null; times = []; tail = -1; burst = null; cur.wall = Date.now(); cur.demo = demo;
   recs.push(cur); lost = 0; lastSeq = null; view = sel = hover = null; period = fast ? .017 : .061; t0 = flushAt = now(); running = true; sessions();
   if (dir) await openFile(cur);
   if (fast) {
@@ -440,7 +456,7 @@ function flush(rec, end) {
 }
 async function disconnect() { await stop(); await link.send('SYST:LINK OFF'); await sleep(100); await link.close(); off(); }
 function off() { link = null; finish(); last = held = null; $('status').textContent = '未接続'; $('led').className = ''; sessions(); }
-let leaving = false;
+let leaving = false, burst = null;
 function lostPort() {
   const was = running; off(); ui(); if (leaving) return;
   say('メーターとの接続が切れました。測定データは履歴に残っています。' + (was ? '15 msで測定中だった場合、本体は記録を続けています。つなぎ直すか、本体のRECORD → F1で止めてください。' : ''), true);
@@ -777,7 +793,7 @@ if ('serial' in navigator) navigator.serial.addEventListener('connect', () => se
 if (location.hash !== '#demo') autoConnect();
 if (location.hash === '#demo') guard(async () => { await connect(new FakePort(), true); await start(); });
 })();
-if (typeof module !== 'undefined') module.exports = { FN, LineSplitter, parseLine, valueOf, Series, stats, si, byRange, fsText, parseSI, ticks, histogram, spread, toCsv, csvHead, csvRows, fromCsv, Binner, F_OVER };
+if (typeof module !== 'undefined') module.exports = { FN, LineSplitter, parseLine, valueOf, Series, stats, si, byRange, fsText, parseSI, ticks, histogram, spread, toCsv, csvHead, csvRows, fromCsv, retime, Binner, F_OVER };
 </script>
 </body>
 </html>
